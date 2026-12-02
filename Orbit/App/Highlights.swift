@@ -80,7 +80,8 @@ enum Plays {
     static func windows(_ marks: [Double], total: Double, before: Double,
                         after: Double) -> [(start: Double, end: Double, mark: Double)] {
         var out: [(start: Double, end: Double, mark: Double)] = []
-        for m in marks.sorted() where m >= 0 && m <= total {
+        for raw in marks.sorted() {
+            let m: Double = min(max(0, raw), total)         // a mark in the last instant before Stop still counts
             let start: Double = max(0, m - before)
             let end: Double = min(total, m + after)
             if let last = out.last, start < last.end {
@@ -331,12 +332,17 @@ final class GameCamera: NSObject, ObservableObject {
             }
             session.commitConfiguration()
             if let c = movieOut.connection(with: .video) {
-                var settings: [String: Any] = [:]
-                if movieOut.availableVideoCodecTypes.contains(.hevc) { settings[AVVideoCodecKey] = AVVideoCodecType.hevc }
-                if movieOut.supportedOutputSettingsKeys(for: c).contains(AVVideoCompressionPropertiesKey) {
-                    settings[AVVideoCompressionPropertiesKey] = [AVVideoAverageBitRateKey: 9_000_000]   // ~65 MB a minute
+                let codecs: [AVVideoCodecType] = movieOut.availableVideoCodecTypes
+                let pick: AVVideoCodecType? = [AVVideoCodecType.hevc, AVVideoCodecType.h264]
+                    .first(where: { (t: AVVideoCodecType) -> Bool in codecs.contains(t) })
+                if let codec = pick {
+                    // Only keys the output lists, and compression settings never without the codec beside them
+                    var settings: [String: Any] = [AVVideoCodecKey: codec]
+                    if movieOut.supportedOutputSettingsKeys(for: c).contains(AVVideoCompressionPropertiesKey) {
+                        settings[AVVideoCompressionPropertiesKey] = [AVVideoAverageBitRateKey: 9_000_000]   // ~65 MB a minute
+                    }
+                    movieOut.setOutputSettings(settings, for: c)
                 }
-                if !settings.isEmpty { movieOut.setOutputSettings(settings, for: c) }
                 if c.isVideoStabilizationSupported { c.preferredVideoStabilizationMode = .standard }
             }
             configured = true
@@ -345,11 +351,17 @@ final class GameCamera: NSObject, ObservableObject {
         }
         StudioCamera.route(speaker: false)                  // the phone's own mic; any cue goes to the AirPods
         try? AVAudioSession.sharedInstance().setAllowHapticsAndSystemSoundsDuringRecording(true)
-        if !session.isRunning { session.startRunning() }
-        let ok = session.isRunning
+        let seeing: Bool = session.inputs.contains { (i: AVCaptureInput) -> Bool in
+            (i as? AVCaptureDeviceInput)?.device.hasMediaType(.video) ?? false
+        }
+        if seeing, !session.isRunning { session.startRunning() }
+        let ok = seeing && session.isRunning
         DispatchQueue.main.async {
             self.running = ok
-            if !ok { self.problem = "The camera didn't start. Close other camera apps and try again." }
+            if !ok {
+                self.problem = seeing ? "The camera didn't start. Close other camera apps and try again."
+                    : "This phone's back camera isn't available to ORBIT."
+            }
         }
     }
 
@@ -543,7 +555,9 @@ final class HighlightsStore: ObservableObject {
 
     func film() {
         guard game != nil else { return }
+        problem = nil
         stage = .filming
+        UIApplication.shared.isIdleTimerDisabled = true     // awake on the stand between plays
         camera.start()
     }
 
@@ -594,6 +608,7 @@ final class HighlightsStore: ObservableObject {
     func doneFilming() {
         guard !camera.recording else { return }
         camera.stop()
+        UIApplication.shared.isIdleTimerDisabled = false
         stage = (game?.parts ?? 0) > 0 ? .review : .setup
     }
 
@@ -602,7 +617,10 @@ final class HighlightsStore: ObservableObject {
         UIApplication.shared.isIdleTimerDisabled = false
         guard var g = game else { return }
         guard let url else {
-            problem = "That recording didn't save. Its marks are lost, sorry: try again."
+            try? FileManager.default.removeItem(at: Self.folder(g.id).appendingPathComponent("part-\(g.parts).mov"))
+            g.marks = []
+            save(g)
+            problem = "That recording didn't save, so its marks are gone. Record again."
             return
         }
         camera.stop()
@@ -614,12 +632,18 @@ final class HighlightsStore: ObservableObject {
         }
         let seconds: Double = (try? await AVURLAsset(url: url).load(.duration))?.seconds ?? 0
         let total: Double = seconds.isFinite ? seconds : 0
+        if total <= 0, !g.marks.isEmpty {
+            problem = "That recording couldn't be read. It's still on the phone: open this game again to try once more."
+            return
+        }
         let wins = Plays.windows(g.marks, total: total, before: Plays.before(g.sport), after: Plays.after)
         let dir = Self.folder(g.id)
+        var made = g.made
+        var fresh: [HighlightClip] = []
         var missed: [(start: Double, end: Double)] = []
         for (k, w) in wins.enumerated() {
             step = "Keeping play \(k + 1) of \(wins.count)…"
-            let n = g.made + 1
+            let n = made + 1
             let name = String(format: "clip-%02d.mov", n)
             guard await Plays.clip(url, into: dir.appendingPathComponent(name), from: w.start, until: w.end) else {
                 missed.append((start: w.start, end: w.end))
@@ -629,15 +653,21 @@ final class HighlightsStore: ObservableObject {
                                   seen: [], checked: false)
             await Plays.thumb(dir.appendingPathComponent(name), at: c.mark - 0.5,
                               into: dir.appendingPathComponent(String(format: "thumb-%02d.jpg", n)))
-            g.clips.append(c)
-            g.made = n
+            fresh.append(c)
+            made = n
         }
-        g.marks = g.marks.filter { (m: Double) -> Bool in
-            missed.contains { (w: (start: Double, end: Double)) -> Bool in m >= w.start && m <= w.end }
+        var now: HighlightGame = g
+        if let live = game, live.id == g.id { now = live }  // keeps numbers typed while the plays were cut
+        now.clips.append(contentsOf: fresh)
+        now.made = made
+        now.marks = g.marks.filter { (m: Double) -> Bool in
+            let at: Double = min(max(0, m), total)
+            return missed.contains { (w: (start: Double, end: Double)) -> Bool in at >= w.start && at <= w.end }
         }
-        save(g)
+        save(now)
         if missed.isEmpty {
             try? FileManager.default.removeItem(at: url)    // only the plays are kept
+            if wins.isEmpty { problem = "No plays were marked in that recording, so none of it was kept." }
         } else {
             problem = "\(missed.count) of the plays didn't save. Open this game again to try them again."
         }
@@ -646,21 +676,32 @@ final class HighlightsStore: ObservableObject {
 
     /// Who's in each play: the number said after the mark and numbers on jerseys, worked out on the phone.
     func read() async {
-        guard var g = game else { return }
+        guard let start = game else { return }
+        let todo: [HighlightClip] = start.clips.filter { (c: HighlightClip) -> Bool in !c.checked }
+        if todo.isEmpty { return }
+        let was = busy
+        busy = true
+        defer {
+            busy = was
+            step = ""
+        }
         let hear = await Self.speechAllowed()
-        for (i, c) in g.clips.enumerated() where !c.checked {
-            let url = Self.folder(g.id).appendingPathComponent(c.file)
+        for (k, c) in todo.enumerated() {
+            guard game?.id == start.id else { return }
+            let url = Self.folder(start.id).appendingPathComponent(c.file)
             guard FileManager.default.fileExists(atPath: url.path) else { continue }
-            step = "Reading play \(i + 1) of \(g.clips.count)…"
-            var clip = c
-            if hear { clip.heard = await Plays.heard(url, from: c.mark + 0.3, until: c.length) }
-            clip.seen = await Plays.seen(url, at: c.mark)
-            if clip.who.isEmpty { clip.who = clip.heard.joined(separator: ", ") }
-            clip.checked = true
-            g.clips[i] = clip
+            step = "Reading play \(k + 1) of \(todo.count)…"
+            var heard: [String] = []
+            if hear { heard = await Plays.heard(url, from: c.mark + 0.3, until: c.length) }
+            let seen: [String] = await Plays.seen(url, at: c.mark)
+            guard var g = game, g.id == start.id,
+                  let i = g.clips.firstIndex(where: { (x: HighlightClip) -> Bool in x.id == c.id }) else { continue }
+            g.clips[i].heard = heard                        // onto the game as it is now: typed numbers stay
+            g.clips[i].seen = seen
+            if g.clips[i].who.isEmpty { g.clips[i].who = heard.joined(separator: ", ") }
+            g.clips[i].checked = true
             save(g)
         }
-        step = ""
     }
 
     static func speechAllowed() async -> Bool {
@@ -681,12 +722,15 @@ final class HighlightsStore: ObservableObject {
     // MARK: the plays
 
     func open(_ g: HighlightGame) {
+        guard !busy else { return }
         problem = nil
         game = g
         stage = .review
         let left = Self.folder(g.id).appendingPathComponent("part-\(g.parts).mov")
         if !g.marks.isEmpty, FileManager.default.fileExists(atPath: left.path) {
             Task { await recorded(left) }                   // ORBIT closed while filming: keep that part's plays
+        } else if g.job.isEmpty, g.clips.contains(where: { (c: HighlightClip) -> Bool in !c.checked }) {
+            Task { await read() }                           // closed while the numbers were read: finish that
         }
     }
 
@@ -714,7 +758,9 @@ final class HighlightsStore: ObservableObject {
     func drop(_ id: String) {
         guard var g = game, let i = g.clips.firstIndex(where: { (c: HighlightClip) -> Bool in c.id == id }) else { return }
         let dir = Self.folder(g.id)
-        try? FileManager.default.removeItem(at: dir.appendingPathComponent(g.clips[i].file))
+        let file = g.clips[i].file
+        try? FileManager.default.removeItem(at: dir.appendingPathComponent(file))
+        try? FileManager.default.removeItem(at: dir.appendingPathComponent(Self.thumbName(file)))
         g.clips.remove(at: i)
         save(g)
     }
@@ -725,11 +771,15 @@ final class HighlightsStore: ObservableObject {
         return FileManager.default.fileExists(atPath: u.path) ? u : nil
     }
 
+    static func thumbName(_ file: String) -> String {
+        file.replacingOccurrences(of: "clip-", with: "thumb-").replacingOccurrences(of: ".mov", with: ".jpg")
+    }
+
     func thumb(_ c: HighlightClip) -> UIImage? {
         guard let g = game else { return nil }
         let key = g.id + "/" + c.file
         if let t = thumbs[key] { return t }
-        let name = c.file.replacingOccurrences(of: "clip-", with: "thumb-").replacingOccurrences(of: ".mov", with: ".jpg")
+        let name = Self.thumbName(c.file)
         guard let img = UIImage(contentsOfFile: Self.folder(g.id).appendingPathComponent(name).path) else { return nil }
         thumbs[key] = img
         return img
@@ -821,7 +871,8 @@ struct HighlightsView: View {
             await store.watch()
         }
         .onDisappear {
-            if !store.camera.recording { store.camera.stop() }
+            store.camera.stop()                             // a recording stops too; its marks wait in the game
+            UIApplication.shared.isIdleTimerDisabled = false
         }
     }
 }
@@ -1069,13 +1120,18 @@ struct HighlightsFilming: View {
 
     private var marks: Int { store.game?.marks.count ?? 0 }
 
+    private var lensLine: String {
+        if camera.access == .denied { return "Camera off for ORBIT: turn it on in Settings" }
+        return camera.lens.isEmpty ? "Starting the camera…" : camera.lens
+    }
+
     private var topBar: some View {
         HStack(spacing: 10) {
             if !camera.recording {
                 ChromeCircleButton(icon: "chevron.down", label: "Done filming") { store.doneFilming() }
             }
             Spacer(minLength: 0)
-            Text(verbatim: camera.access == .denied ? "Camera off for ORBIT: turn it on in Settings" : camera.lens)
+            Text(verbatim: lensLine)
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(Color.white.opacity(0.75))
                 .padding(.horizontal, 10)
@@ -1254,6 +1310,11 @@ struct HighlightsReview: View {
         return "\(n) play\(n == 1 ? "" : "s"), \(named) with numbers. Check who's in each one: a play without a number still goes in the team's reel."
     }
 
+    private func reelsLine(_ j: StudioJob) -> String {
+        if j.ready { return "The reels are ready" }
+        return j.failed ? "The reels didn't finish" : "Rose is cutting the reels"
+    }
+
     private func reelsRow(_ j: StudioJob) -> some View {
         Button {
             reels = Ref(id: j.id)
@@ -1263,7 +1324,7 @@ struct HighlightsReview: View {
                     .font(.system(size: 18))
                     .foregroundStyle(j.failed ? Color.chromeWarm : Color.chromeIce)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(j.ready ? "The reels are ready" : (j.failed ? "The reels didn't finish" : "Rose is cutting the reels"))
+                    Text(verbatim: reelsLine(j))
                         .font(.system(size: 13.5, weight: .medium))
                         .foregroundStyle(Color.chromeText)
                     Text(verbatim: j.ready ? "Watch them, then send each family their own" : j.note)
