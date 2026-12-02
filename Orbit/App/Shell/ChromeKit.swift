@@ -12,7 +12,7 @@ import UIKit
 
 extension Color {
     static let chromeVoid = Color.black
-    static let chromeIce = Color(red: 0.624, green: 0.780, blue: 1.0)          // #9FC7FF
+    static var chromeIce: Color { ChromeSkin.accent }                          // #9FC7FF, or the worn look's (3.0 #16)
     static let chromeOnline = Color(red: 0.298, green: 0.851, blue: 0.392)     // #4CD964
     static let chromeWarm = Color(red: 1.0, green: 0.71, blue: 0.40)           // offline, needs you
     static let chromeText = Color.white.opacity(0.95)
@@ -41,12 +41,15 @@ enum Chrome {
     }()
 
     /// Progress fills: white into ice.
-    static let fill = LinearGradient(colors: [Color.white, Color.chromeIce], startPoint: .leading, endPoint: .trailing)
+    static var fill: LinearGradient {            // computed: the accent changes with the worn look (3.0 #16)
+        LinearGradient(colors: [Color.white, Color.chromeIce], startPoint: .leading, endPoint: .trailing)
+    }
 
     /// The soft glow under a fill (a gradient band, never a shadow).
-    static let glow = LinearGradient(colors: [Color.chromeIce.opacity(0.0), Color.chromeIce.opacity(0.38),
-                                              Color.chromeIce.opacity(0.0)],
-                                     startPoint: .top, endPoint: .bottom)
+    static var glow: LinearGradient {
+        LinearGradient(colors: [Color.chromeIce.opacity(0.0), Color.chromeIce.opacity(0.38), Color.chromeIce.opacity(0.0)],
+                       startPoint: .top, endPoint: .bottom)
+    }
 }
 
 // MARK: - Glass
@@ -782,7 +785,14 @@ enum ChromeAssets {
     private static var images: [String: UIImage] = [:]
     private static var missing: Set<String> = []
 
+    /// Shape-shifter put on another look: find every file again.
+    static func forget() {
+        images.removeAll()
+        missing.removeAll()
+    }
+
     static func video(_ name: String) -> URL? {
+        if let u = ChromeSkin.file(name, ext: "mp4") { return u }        // ORBIT 3.0 #16: the worn look's loop
         for ext in ["mp4", "mov", "m4v"] {
             if let u = Bundle.main.url(forResource: name, withExtension: ext) { return u }
         }
@@ -792,7 +802,8 @@ enum ChromeAssets {
     static func image(_ name: String) -> UIImage? {
         if let i = images[name] { return i }
         if missing.contains(name) { return nil }
-        var found: UIImage? = UIImage(named: name)
+        var found: UIImage? = ChromeSkin.file(name, ext: "jpg").flatMap { UIImage(contentsOfFile: $0.path) }
+            ?? UIImage(named: name)
         if found == nil {
             for ext in ["jpg", "jpeg", "png", "heic"] {
                 if let p = Bundle.main.path(forResource: name, ofType: ext), let i = UIImage(contentsOfFile: p) {

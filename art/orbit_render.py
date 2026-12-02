@@ -37,6 +37,19 @@ VIOLET = (0.50, 0.30, 1.00)
 BLUE = (0.22, 0.45, 1.00)
 ICE = (0.78, 0.88, 1.00)
 MAGENTA = (0.85, 0.30, 1.00)
+
+
+def rgb_arg(name, default):
+    """--accent / --second as r,g,b in linear light: Shape-shifter (ORBIT 3.0 #16) re-colours Home with these."""
+    v = arg(name)
+    if not v:
+        return default
+    return tuple(max(0.0, min(1.0, float(x))) for x in v.split(",")[:3])
+
+
+ICE = rgb_arg("--accent", ICE)                        # the ring, rims, beam glow and low flare
+HALO = tuple(0.7 * c for c in ICE) if arg("--accent") else (0.55, 0.65, 1.0)
+CHROME = rgb_arg("--second", (0.93, 0.95, 1.0))       # the metal of Home's rings and ribbons
 FLOOR_Z = -1.44
 
 random.seed(7)
@@ -1225,7 +1238,7 @@ def hero_home():
                    seed=5)
 
     ring_h = holder("ring_h", c, (12, -20, 0))
-    chrome = chrome_mat("ring_chrome", rough=0.04, rim=1.4)
+    chrome = chrome_mat("ring_chrome", rough=0.04, rim=1.4, tint=CHROME)
     flat_ring("ring_main", R * 1.55, R * 0.21, chrome, flat=0.05, parent=ring_h)
     flat_ring("ring_outer", R * 1.80, R * 0.035, chrome, flat=0.12, parent=ring_h)
     flat_ring("ring_inner", R * 1.22, R * 0.02, chrome, flat=0.15, parent=ring_h)
@@ -1245,7 +1258,7 @@ def hero_home():
     key_cos(core_m.node_tree.nodes["gain"].inputs[1], 26.0, 34.0, cycles=2)
     glow_card("beam_glow", 0, 0.4, bottom, at(0.5, -0.03, 10.4).z, 0.7, ICE, 0.55,
               [(0.0, 0.0), (0.25, 0.25), (t_orb_bot, 0.8), (t_orb_top, 1.0), (1.0, 0.65)], power=3.0, extend=8.0)
-    glow_card("beam_halo", 0, 1.5, bottom, at(0.5, -0.03, 11.5).z, 3.0, (0.55, 0.65, 1.0), 0.07,
+    glow_card("beam_halo", 0, 1.5, bottom, at(0.5, -0.03, 11.5).z, 3.0, HALO, 0.07,
               [(0.0, 0.0), (0.4, 0.4), (t_orb_top, 1.0), (1.0, 0.8)], power=2.0, extend=8.0)
     light_curtain("curtain_a", 22, 0.40, 2.0, 9.0, c.z + R * 0.4, top + 3.0, 0.32, 21, zb_frac=0.4, extend=8.0)
     light_curtain("curtain_b", 10, 0.6, 4.0, 14.0, c.z + R, top + 4.0, 0.16, 22, zb_frac=0.4, extend=8.0)
@@ -1266,7 +1279,7 @@ def hero_home():
     atm.visible_shadow = False
 
     # --- chrome ribbons, placed on the mockup's swoosh paths (u, v, depth) and twisted to catch the light
-    rib = chrome_mat("ribbon_chrome", rough=0.03, rim=2.4)
+    rib = chrome_mat("ribbon_chrome", rough=0.03, rim=2.4, tint=CHROME)
     ribbon_path("rib_r1", [(0.66, -0.03, 9.0), (0.55, 0.05, 9.0), (0.42, 0.14, 8.6), (0.25, 0.22, 8.2),
                            (0.08, 0.27, 7.8), (-0.14, 0.31, 7.5)], 0.055, [0, 30, 70, 110, 140, 170], rib)
     ribbon_path("rib_r1b", [(0.71, -0.03, 9.4), (0.60, 0.05, 9.4), (0.47, 0.145, 9.0), (0.30, 0.232, 8.6),

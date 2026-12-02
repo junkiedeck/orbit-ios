@@ -25,6 +25,7 @@ struct ShellAppsGrid: View {
         ShellApp(id: "shield", title: "Shield", icon: "checkmark.shield", screen: .shield),   // 3.0 #29
         ShellApp(id: "eye", title: "Rose's Eye", icon: "eye", screen: .eye),   // 3.0 #25
         ShellApp(id: "bio", title: "Bio Mode", icon: "heart.text.square", screen: .bio),   // 3.0 #17
+        ShellApp(id: "looks", title: "Shape-shifter", icon: "paintpalette", screen: .looks),   // 3.0 #16
         ShellApp(id: "money", title: "Money", icon: "dollarsign.circle", screen: .money),
         ShellApp(id: "crew", title: "Crew", icon: "person.3", screen: .crew),
         ShellApp(id: "radio", title: "Radio Rose", icon: "radio", screen: .radio),

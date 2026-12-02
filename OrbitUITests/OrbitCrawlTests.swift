@@ -10,7 +10,7 @@ import XCTest
 final class OrbitCrawlTests: XCTestCase {
     static let routes = ["here", "powerhour", "walkin", "money", "crew", "brainlab", "pipeline", "rose", "timelapse",
                          "vision", "core", "palette", "capture", "missions", "copilot", "briefing", "radio",
-                         "live", "deck", "whisper", "wingman", "talk", "halo", "spar", "studio", "hunt", "shield", "eye", "bio"]
+                         "live", "deck", "whisper", "wingman", "talk", "halo", "spar", "studio", "hunt", "shield", "eye", "bio", "looks"]
     static let tools = ["spatial", "measure", "objects", "text", "lookup", "lift", "docs", "brand", "filters",
                         "body", "air", "translate", "insight", "count"]
 
@@ -261,6 +261,19 @@ final class OrbitCrawlTests: XCTestCase {
         shot(app, "bio")
         print("CRAWL bio")
         alive(app, after: "bio")
+        app.terminate()
+    }
+
+    /// ORBIT 3.0 #16 Shape-shifter: the screen opens and says which look is worn (the fake PC is offline).
+    func test12Looks() {
+        pairIfNeeded(launch())
+        let app = launch(route: "looks")
+        let status = app.staticTexts["looks.status"].firstMatch
+        XCTAssertTrue(status.waitForExistence(timeout: 8), "No Shape-shifter status line")
+        sleep(1)
+        shot(app, "looks")
+        print("CRAWL looks")
+        alive(app, after: "looks")
         app.terminate()
     }
 

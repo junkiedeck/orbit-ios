@@ -7,6 +7,8 @@ import UIKit
 @main
 struct OrbitApp: App {
     @StateObject private var model = OrbitModel()
+    @StateObject private var looks = ChromeLooks.shared         // ORBIT 3.0 #16 Shape-shifter: the look to wear
+    @Environment(\.scenePhase) private var scenePhase
 
     init() {
         SoundFX.shared.warm()
@@ -18,9 +20,13 @@ struct OrbitApp: App {
             Group {
                 if model.paired { ShellRoot() } else { PairView() }
             }
+            .id(looks.worn)                                           // a new look redraws everything
             .overlay(alignment: .topTrailing) { OrbitFPSMeter() }     // only with the launch argument `-orbitFPS 1`
             .environmentObject(model)
             .preferredColorScheme(.dark)
+            .onChange(of: scenePhase) { _, p in
+                if p == .active && model.paired { Task { await looks.sync() } }     // a new look from the PC?
+            }
             .onOpenURL { url in
                 // Pairing first (orbit://pair). Every other orbit:// link names a screen; Home opens it.
                 if RoseStore.pair(from: url) {
@@ -585,7 +591,7 @@ struct HomeView: View {
         case .missions: id = "missions"
         case .copilot: id = "copilot"
         case .briefing, .radio: id = "briefing"
-        case .live, .deck, .whisper, .wingman, .talk, .halo, .spar, .studio, .hunt, .shield, .eye, .bio: id = "rose"   // the legacy Home has no ears screens
+        case .live, .deck, .whisper, .wingman, .talk, .halo, .spar, .studio, .hunt, .shield, .eye, .bio, .looks: id = "rose"   // the legacy Home has no ears screens
         case .lensTool: id = "vision"
         }
         return screen?.id == id
@@ -622,7 +628,7 @@ struct HomeView: View {
         case .missions: screen = .missions
         case .copilot: screen = .copilot
         case .briefing, .radio: screen = .briefing        // the legacy Home has no Radio screen
-        case .live, .deck, .whisper, .wingman, .talk, .halo, .spar, .studio, .hunt, .shield, .eye, .bio: screen = .rose   // nor the ears screens
+        case .live, .deck, .whisper, .wingman, .talk, .halo, .spar, .studio, .hunt, .shield, .eye, .bio, .looks: screen = .rose   // nor the ears screens
         case .lensTool: screen = .vision                 // the legacy Home has no per-tool screen
         }
     }
