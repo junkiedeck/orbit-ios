@@ -61,11 +61,14 @@ def latest_build() -> dict | None:
     changed = _run(["git", "diff", "--name-only", f"{head}~1", head], cwd=ROOT, timeout=20).stdout.split() if head else []
     app_change = any(not (f.startswith("tools/") or f == "README.md") for f in changed)
     for _ in range(36):                           # a push can take a minute or more to show up as a run
-        r = _run(["gh", "run", "list", "--workflow", "build.yml", "--branch", "main", "-L", "3",
-                  "--json", "databaseId,status,headSha,conclusion,createdAt"],
+        # No --branch filter: GitHub's branch-filtered list lags by many minutes (12-02 it hid a finished main build
+        # and the fallback below picked an older one). The same commit built on any branch is the same app.
+        r = _run(["gh", "run", "list", "--workflow", "build.yml", "-L", "15",
+                  "--json", "databaseId,status,headSha,headBranch,conclusion,createdAt"],
                  cwd=ROOT, timeout=60)
         runs = json.loads(r.stdout or "[]") if r.returncode == 0 else []
-        mine = next((x for x in runs if x["headSha"] == head), None)
+        same = [x for x in runs if x["headSha"] == head]
+        mine = next((x for x in same if x.get("conclusion") == "success"), None) or (same[0] if same else None)
         if mine and mine["status"] != "completed":
             for _ in range(150):                  # `gh run watch` doesn't block without a terminal: poll instead
                 time.sleep(8)
@@ -85,11 +88,11 @@ def latest_build() -> dict | None:
             break
         time.sleep(5)
     # main only: canary builds (compile checks with stand-in screens) must never reach the phone
-    r = _run(["gh", "run", "list", "--workflow", "build.yml", "--branch", "main", "--status", "success", "-L", "1",
-              "--json", "databaseId,headSha,createdAt"], cwd=ROOT, timeout=60)
+    r = _run(["gh", "run", "list", "--workflow", "build.yml", "--status", "success", "-L", "30",
+              "--json", "databaseId,headSha,headBranch,createdAt"], cwd=ROOT, timeout=60)
     if r.returncode != 0:
         raise RuntimeError("GitHub CLI failed (logged in? run: gh auth login): " + (r.stderr or r.stdout)[-300:])
-    runs = json.loads(r.stdout or "[]")
+    runs = [x for x in json.loads(r.stdout or "[]") if x.get("headBranch") == "main"]
     return {"id": runs[0]["databaseId"], "sha": runs[0]["headSha"][:7], "created": runs[0]["createdAt"]} if runs else None
 
 
