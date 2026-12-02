@@ -585,7 +585,7 @@ struct HomeView: View {
         case .missions: id = "missions"
         case .copilot: id = "copilot"
         case .briefing, .radio: id = "briefing"
-        case .live, .deck, .whisper, .wingman, .talk, .halo, .spar, .studio: id = "rose"   // the legacy Home has no ears screens
+        case .live, .deck, .whisper, .wingman, .talk, .halo, .spar, .studio, .hunt: id = "rose"   // the legacy Home has no ears screens
         case .lensTool: id = "vision"
         }
         return screen?.id == id
@@ -622,7 +622,7 @@ struct HomeView: View {
         case .missions: screen = .missions
         case .copilot: screen = .copilot
         case .briefing, .radio: screen = .briefing        // the legacy Home has no Radio screen
-        case .live, .deck, .whisper, .wingman, .talk, .halo, .spar, .studio: screen = .rose   // nor the ears screens
+        case .live, .deck, .whisper, .wingman, .talk, .halo, .spar, .studio, .hunt: screen = .rose   // nor the ears screens
         case .lensTool: screen = .vision                 // the legacy Home has no per-tool screen
         }
     }

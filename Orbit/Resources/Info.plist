@@ -25,7 +25,7 @@
 	<key>NSMotionUsageDescription</key><string>Your AirPods' head movement: nod to send, shake to skip, and turn your head to pick in Halo. Nothing is recorded.</string>
 	<key>NSSpeechRecognitionUsageDescription</key><string>Rose turns what you say into text to answer you.</string>
 	<key>NSCameraUsageDescription</key><string>ORBIT Vision sees what you point at so Rose can explain it, shows a business its new website on its own storefront in AR, and Studio shoots the photos and videos for a business's page.</string>
-	<key>NSLocationWhenInUseUsageDescription</key><string>Scout the businesses around where you are standing, and match a storefront you scan to the right business.</string>
+	<key>NSLocationWhenInUseUsageDescription</key><string>Scout the businesses around where you are standing, and match a storefront you scan to the right business. Street Scanner and Enhance note where they read a sign.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key><string>Save scans, lifted holograms, brand palettes and Studio videos to your photos.</string>
 	<key>NSRemindersFullAccessUsageDescription</key><string>ORBIT Hands adds the reminders you ask for.</string>
 	<key>NSCalendarsWriteOnlyAccessUsageDescription</key><string>ORBIT Hands adds the calendar events you ask for.</string>

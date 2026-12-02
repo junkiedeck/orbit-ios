@@ -15,6 +15,7 @@ enum OrbitRoute: Equatable {
     case radio                                     // ORBIT 3.0 #48 Radio Rose
     case live, deck, whisper, wingman, talk, halo, spar    // ORBIT 3.0 phase 2: in your ears
     case studio                                    // ORBIT 3.0 phase 3: camera products
+    case hunt                                      // ORBIT 3.0 phase 4: Hot Signals, Street Scanner, Enhance
     /// One Lens tool, opened directly: orbit://spatial, orbit://measure, orbit://tool?name=docs
     case lensTool(LensTool)
 }
@@ -49,6 +50,7 @@ extension OrbitRoute: Identifiable {
         case .halo: return "halo"
         case .spar: return "spar"
         case .studio: return "studio"
+        case .hunt: return "hunt"
         case .lensTool(let t): return "tool:" + t.rawValue
         }
     }
@@ -111,6 +113,7 @@ final class OrbitRouter: ObservableObject {
         case "halo": return .halo
         case "spar", "sparring", "practice": return .spar
         case "studio", "products", "jobsnap", "proof": return .studio          // ORBIT 3.0 phase 3
+        case "hunt", "hot", "signals", "scanner", "trucks", "enhance": return .hunt   // ORBIT 3.0 phase 4
         case "tool":
             return LensTool(rawValue: queryValue(url, "name").lowercased()).map { .lensTool($0) } ?? .vision
         default:

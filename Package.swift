@@ -17,5 +17,8 @@ let package = Package(
         // ORBIT 3.0 phase 3 (Studio): VIN check digit, take quality, Repeat-After-Me timeline, shot plans
         .target(name: "StudioCore", path: "Orbit/App/Studio/Core"),
         .testTarget(name: "StudioCoreTests", dependencies: ["StudioCore"], path: "OrbitTests/StudioCore"),
+        // ORBIT 3.0 phase 4 (Hunt): CCB numbers, banners, plate filter, send throttle, burst text vote
+        .target(name: "HuntCore", path: "Orbit/App/Hunt/Core"),
+        .testTarget(name: "HuntCoreTests", dependencies: ["HuntCore"], path: "OrbitTests/HuntCore"),
     ]
 )
