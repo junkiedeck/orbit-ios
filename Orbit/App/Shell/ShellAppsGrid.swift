@@ -30,6 +30,7 @@ struct ShellAppsGrid: View {
         ShellApp(id: "ghost", title: "Ghost Hands", icon: "hand.tap", screen: .ghost),   // 3.0 #15
         ShellApp(id: "genesis", title: "Genesis", icon: "wand.and.stars", screen: .genesis),   // 3.0 #22
         ShellApp(id: "town", title: "Roseburg in a Box", icon: "building.2", screen: .town),   // 3.0 #23
+        ShellApp(id: "avatar", title: "Avatar + Show", icon: "theatermasks", screen: .avatar),   // 3.0 #26
         ShellApp(id: "money", title: "Money", icon: "dollarsign.circle", screen: .money),
         ShellApp(id: "crew", title: "Crew", icon: "person.3", screen: .crew),
         ShellApp(id: "radio", title: "Radio Rose", icon: "radio", screen: .radio),

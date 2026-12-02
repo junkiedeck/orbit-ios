@@ -11,7 +11,7 @@ final class OrbitCrawlTests: XCTestCase {
     static let routes = ["here", "powerhour", "walkin", "money", "crew", "brainlab", "pipeline", "rose", "timelapse",
                          "vision", "core", "palette", "capture", "missions", "copilot", "briefing", "radio",
                          "live", "deck", "whisper", "wingman", "talk", "halo", "spar", "studio", "hunt", "shield", "eye", "bio", "looks", "ghost",
-                         "genesis", "town"]
+                         "genesis", "town", "avatar"]
     static let tools = ["spatial", "measure", "objects", "text", "lookup", "lift", "docs", "brand", "filters",
                         "body", "air", "translate", "insight", "count"]
 
@@ -332,6 +332,23 @@ final class OrbitCrawlTests: XCTestCase {
         shot(app, "town")
         print("CRAWL town")
         alive(app, after: "town")
+        app.terminate()
+    }
+
+    /// ORBIT 3.0 #26 Avatar + The Show: the character draws and idles (the simulator has no face sensor), the screen
+    /// says why, and recording stays off without face tracking.
+    func test16Avatar() {
+        pairIfNeeded(launch())
+        let app = launch(route: "avatar")
+        let status = app.staticTexts["avatar.status"].firstMatch
+        XCTAssertTrue(status.waitForExistence(timeout: 8), "No avatar status line")
+        XCTAssertTrue(status.label.hasPrefix("Face tracking needs"), "Says: " + status.label)
+        let record = app.buttons["avatar.record"].firstMatch
+        XCTAssertTrue(record.exists && !record.isEnabled, "Record should be off without a face sensor")
+        sleep(2)
+        shot(app, "avatar")
+        print("CRAWL avatar")
+        alive(app, after: "avatar")
         app.terminate()
     }
 

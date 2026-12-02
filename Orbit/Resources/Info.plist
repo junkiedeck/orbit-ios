@@ -21,10 +21,10 @@
 		</dict>
 	</array>
 	<key>LSApplicationQueriesSchemes</key><array><string>maps</string></array>
-	<key>NSMicrophoneUsageDescription</key><string>Talk to Rose inside ORBIT and give Vision voice commands. Co-Pilot only listens to a conversation after everyone agrees.</string>
+	<key>NSMicrophoneUsageDescription</key><string>Talk to Rose inside ORBIT and give Vision voice commands. Co-Pilot only listens to a conversation after everyone agrees. Avatar records your voice for a take only while you record.</string>
 	<key>NSMotionUsageDescription</key><string>Your AirPods' head movement: nod to send, shake to skip, and turn your head to pick in Halo. Nothing is recorded.</string>
 	<key>NSSpeechRecognitionUsageDescription</key><string>Rose turns what you say into text to answer you.</string>
-	<key>NSCameraUsageDescription</key><string>ORBIT Vision sees what you point at so Rose can explain it, shows a business its new website on its own storefront in AR, and Studio shoots the photos and videos for a business's page.</string>
+	<key>NSCameraUsageDescription</key><string>ORBIT Vision sees what you point at so Rose can explain it, shows a business its new website on its own storefront in AR, Studio shoots the photos and videos for a business's page, and Avatar reads your face's movements (never the picture) to move a character.</string>
 	<key>NSLocationWhenInUseUsageDescription</key><string>Scout the businesses around where you are standing, and match a storefront you scan to the right business. Street Scanner and Enhance note where they read a sign.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key><string>Save scans, lifted holograms, brand palettes and Studio videos to your photos.</string>
 	<key>NSRemindersFullAccessUsageDescription</key><string>ORBIT Hands adds the reminders you ask for.</string>
