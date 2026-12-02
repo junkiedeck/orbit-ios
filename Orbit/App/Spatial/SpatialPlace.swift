@@ -609,9 +609,9 @@ enum RoomNodes {
             let r = ring(radius: radius, y: 0, color: HoloStageArt.ice, power: 0.9, pipe: 0.0009)
             r.eulerAngles = SCNVector3(tiltX, 0, tiltZ)
             let spinner = SCNNode()
-            spinner.name = "orbit.rose.ring"
+            spinner.name = "orbit.rose.ring|" + (first ? "14" : "-19")      // seconds a turn; minus = the other way
             spinner.addChildNode(r)
-            spinner.runAction(.repeatForever(.rotateBy(x: 0, y: turn, z: 0, duration: period)))
+            spinner.runAction(.repeatForever(.rotateBy(x: 0, y: turn, z: 0, duration: period)), forKey: "spin")
             body.addChildNode(spinner)
         }
         body.addChildNode(halo(0.32, HoloStageArt.ice, 0.55))
@@ -652,9 +652,15 @@ enum RoomNodes {
                 core.runAction(.repeatForever(.sequence([grow, shrink])), forKey: "mood")
             }
         }
-        let ringSpeed: CGFloat = mood == .thinking ? 4 : (mood == .speaking ? 2 : 1)
+        // Her rings turn faster while she thinks or talks (SceneKit nodes have no speed: the spin is re-run).
+        let ringSpeed: Double = mood == .thinking ? 4 : (mood == .speaking ? 2 : 1)
+        let prefix = "orbit.rose.ring|"
         root.enumerateChildNodes { n, _ in
-            if n.name == "orbit.rose.ring" { n.speed = ringSpeed }
+            guard let name = n.name, name.hasPrefix(prefix), let signed = Double(name.dropFirst(prefix.count)),
+                  signed != 0 else { return }
+            let turn: CGFloat = signed > 0 ? 2 * CGFloat.pi : -2 * CGFloat.pi
+            n.removeAction(forKey: "spin")
+            n.runAction(.repeatForever(.rotateBy(x: 0, y: turn, z: 0, duration: abs(signed) / ringSpeed)), forKey: "spin")
         }
     }
 }
