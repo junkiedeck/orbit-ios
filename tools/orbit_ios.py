@@ -55,8 +55,10 @@ def _run(cmd: list[str], timeout: float = 300, cwd: Path | None = None) -> subpr
 
 def latest_build() -> dict | None:
     """Newest successful CI run: {id, sha, created}. Waits for a build that's still running (just pushed)."""
-    head = _run(["git", "rev-parse", "HEAD"], cwd=ROOT, timeout=20).stdout.strip()
-    changed = _run(["git", "diff", "--name-only", "HEAD~1", "HEAD"], cwd=ROOT, timeout=20).stdout.split()
+    # GitHub builds origin/main, which can be ahead of this copy (a fix shipped from Rose's inbox): follow that
+    _run(["git", "fetch", "-q", "origin", "main"], cwd=ROOT, timeout=60)
+    head = _run(["git", "rev-parse", "origin/main"], cwd=ROOT, timeout=20).stdout.strip()
+    changed = _run(["git", "diff", "--name-only", f"{head}~1", head], cwd=ROOT, timeout=20).stdout.split() if head else []
     app_change = any(not (f.startswith("tools/") or f == "README.md") for f in changed)
     for _ in range(36):                           # a push can take a minute or more to show up as a run
         r = _run(["gh", "run", "list", "--workflow", "build.yml", "--branch", "main", "-L", "3",
