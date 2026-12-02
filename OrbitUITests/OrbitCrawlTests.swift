@@ -10,7 +10,7 @@ import XCTest
 final class OrbitCrawlTests: XCTestCase {
     static let routes = ["here", "powerhour", "walkin", "money", "crew", "brainlab", "pipeline", "rose", "timelapse",
                          "vision", "core", "palette", "capture", "missions", "copilot", "briefing", "radio",
-                         "live", "deck", "whisper", "wingman", "talk", "halo", "spar", "studio", "hunt", "shield", "eye", "bio", "looks"]
+                         "live", "deck", "whisper", "wingman", "talk", "halo", "spar", "studio", "hunt", "shield", "eye", "bio", "looks", "ghost"]
     static let tools = ["spatial", "measure", "objects", "text", "lookup", "lift", "docs", "brand", "filters",
                         "body", "air", "translate", "insight", "count"]
 
@@ -274,6 +274,19 @@ final class OrbitCrawlTests: XCTestCase {
         shot(app, "looks")
         print("CRAWL looks")
         alive(app, after: "looks")
+        app.terminate()
+    }
+
+    /// ORBIT 3.0 #15 Ghost Hands: the screen opens and says what Rose is doing on the phone (the fake PC is offline).
+    func test13Ghost() {
+        pairIfNeeded(launch())
+        let app = launch(route: "ghost")
+        let status = app.staticTexts["ghost.status"].firstMatch
+        XCTAssertTrue(status.waitForExistence(timeout: 8), "No Ghost Hands status line")
+        sleep(1)
+        shot(app, "ghost")
+        print("CRAWL ghost")
+        alive(app, after: "ghost")
         app.terminate()
     }
 

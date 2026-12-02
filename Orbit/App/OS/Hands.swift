@@ -221,11 +221,12 @@ enum Hands {
         case "event":
             return await event(title: s("title"), startISO: s("start"), minutes: args["minutes"]?.double ?? 30)
         case "rose.phone":
-            // Remote Hands: Rose's PC drives the phone through WebDriverAgent (needs the PC on and the phone linked)
+            // Remote Hands is Ghost Hands (3.0 #15): Rose's PC drives the phone through WebDriverAgent while you watch,
+            // coming back to ORBIT takes it back, and anything she'd send waits for your Yes in Ghost Hands
             let cmd = s("command")
             guard !cmd.isEmpty else { return .failed("What should Rose do on the phone?") }
-            let a = await RoseAPI.say("On my iPhone, do this for me: " + cmd, wait: 60)
-            return .done(a)
+            let said = await GhostHands.shared.start(cmd)
+            return GhostHands.shared.driving ? .done(said) : .failed(said)
         default:
             return .failed("Hands can't do \(intent) yet.")
         }
