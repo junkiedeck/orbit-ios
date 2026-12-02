@@ -10,7 +10,7 @@ import XCTest
 final class OrbitCrawlTests: XCTestCase {
     static let routes = ["here", "powerhour", "walkin", "money", "crew", "brainlab", "pipeline", "rose", "timelapse",
                          "vision", "core", "palette", "capture", "missions", "copilot", "briefing", "radio",
-                         "live", "deck", "whisper", "wingman", "talk", "halo", "spar", "studio", "hunt"]
+                         "live", "deck", "whisper", "wingman", "talk", "halo", "spar", "studio", "hunt", "shield"]
     static let tools = ["spatial", "measure", "objects", "text", "lookup", "lift", "docs", "brand", "filters",
                         "body", "air", "translate", "insight", "count"]
 
@@ -218,6 +218,19 @@ final class OrbitCrawlTests: XCTestCase {
             XCTFail("No Lock-In card on Power Hour")
         }
         alive(app, after: "lockin")
+        app.terminate()
+    }
+
+    /// ORBIT 3.0 #29 Shield: the screen opens and says something (the fake PC is offline, so it says that).
+    func test09Shield() {
+        pairIfNeeded(launch())
+        let app = launch(route: "shield")
+        let status = app.staticTexts["shield.status"].firstMatch
+        XCTAssertTrue(status.waitForExistence(timeout: 8), "No Shield status line")
+        sleep(2)
+        shot(app, "shield")
+        print("CRAWL shield")
+        alive(app, after: "shield")
         app.terminate()
     }
 
