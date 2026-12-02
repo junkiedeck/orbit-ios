@@ -17,7 +17,7 @@ jobs:
           if [ -n "$X" ]; then sudo xcode-select -s "$X"; fi
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
-      - name: Core tests (pure Swift; spatial gestures, filters, camera math, world model; ears - head gestures, Halo, Talk Meter)
+      - name: Core tests (pure Swift; spatial gestures, filters, camera math, world model; ears - head gestures, Halo, Talk Meter; studio - VIN, take quality)
         run: |
           set -o pipefail
           swift test 2>&1 | tail -n 60

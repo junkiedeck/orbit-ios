@@ -39,6 +39,7 @@ enum ShellScreen: Identifiable {
     case powerHour, walkIn, money, crew, brainLab, timelapse, pipeline, deals, markets, apps
     case radio                            // ORBIT 3.0 #48 Radio Rose
     case live, deck, whisper, wingman, talk, halo, spar     // ORBIT 3.0 phase 2: in your ears
+    case studio                           // ORBIT 3.0 phase 3: camera products
     case lensTools                        // the tool picker (sheet)
     case lensTool(LensTool)               // the Lens, opened straight into one tool
     case scout(ScoutTrip)
@@ -75,6 +76,7 @@ enum ShellScreen: Identifiable {
         case .talk: return "talk"
         case .halo: return "halo"
         case .spar: return "spar"
+        case .studio: return "studio"
         case .lensTools: return "lenstools"
         case .lensTool(let t): return "lens-" + t.rawValue
         case .scout(let t): return "scout-" + t.id.uuidString
@@ -230,6 +232,7 @@ struct ShellRoot: View {
         case .talk: TalkMeterView()
         case .halo: HaloView()
         case .spar: SparringView()
+        case .studio: StudioHubView()
         case .lensTools: ShellLensTools(show: show)
         case .lensTool(let t): ShellLensWithTool(tool: t)
         case .scout(let t): CityMapView(target: t.target)
@@ -351,6 +354,7 @@ struct ShellRoot: View {
         case .talk: show(.talk)
         case .halo: show(.halo)
         case .spar: show(.spar)
+        case .studio: show(.studio)
         case .lensTool(let t): show(.lensTool(t))
         }
     }

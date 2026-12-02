@@ -10,7 +10,7 @@ import XCTest
 final class OrbitCrawlTests: XCTestCase {
     static let routes = ["here", "powerhour", "walkin", "money", "crew", "brainlab", "pipeline", "rose", "timelapse",
                          "vision", "core", "palette", "capture", "missions", "copilot", "briefing", "radio",
-                         "live", "deck", "whisper", "wingman", "talk", "halo", "spar"]
+                         "live", "deck", "whisper", "wingman", "talk", "halo", "spar", "studio"]
     static let tools = ["spatial", "measure", "objects", "text", "lookup", "lift", "docs", "brand", "filters",
                         "body", "air", "translate", "insight", "count"]
 

@@ -14,5 +14,8 @@ let package = Package(
         // ORBIT 3.0 phase 2 (ears): head gestures, Halo's ring, Talk Meter, turn-taking, street bearings
         .target(name: "EarsCore", path: "Orbit/App/Ears/Core"),
         .testTarget(name: "EarsCoreTests", dependencies: ["EarsCore"], path: "OrbitTests/EarsCore"),
+        // ORBIT 3.0 phase 3 (Studio): VIN check digit, take quality, Repeat-After-Me timeline, shot plans
+        .target(name: "StudioCore", path: "Orbit/App/Studio/Core"),
+        .testTarget(name: "StudioCoreTests", dependencies: ["StudioCore"], path: "OrbitTests/StudioCore"),
     ]
 )

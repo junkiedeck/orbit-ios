@@ -118,6 +118,27 @@ enum RoseAPI {
         return res.0
     }
 
+    /// A raw body to the portal (ORBIT 3.0 Studio: a photo, a take, a voice note), streamed from disk when it is a
+    /// file. Answers the portal's JSON.
+    static func send(_ path: String, file: URL? = nil, data: Data? = nil, type: String,
+                     timeout: TimeInterval = 300) async throws -> [String: Any] {
+        var r = try request(path, timeout: timeout)
+        r.httpMethod = "POST"
+        r.setValue(type, forHTTPHeaderField: "Content-Type")
+        let res: (Data, URLResponse)
+        do {
+            if let file {
+                res = try await session.upload(for: r, fromFile: file)
+            } else {
+                res = try await session.upload(for: r, from: data ?? Data())
+            }
+        } catch { throw trail(path, .offline) }
+        let code = (res.1 as? HTTPURLResponse)?.statusCode ?? 0
+        if code == 403 { throw trail(path, .rejected) }
+        if code >= 500 { throw trail(path, .server(code)) }
+        return (try? JSONSerialization.jsonObject(with: res.0)) as? [String: Any] ?? [:]
+    }
+
     /// A failed call goes on the bug trail (ORBIT 3.0 #0: shake to report), then is thrown.
     private static func trail(_ path: String, _ f: Failure) -> Failure {
         let short = path.components(separatedBy: "?").first ?? path
