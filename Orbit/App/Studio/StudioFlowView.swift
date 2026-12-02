@@ -20,6 +20,7 @@ struct StudioStep: Identifiable {
     var ghost: String? = nil  // show this earlier capture faded over the camera
     var optional = false
     var shot: ShotPlan.Shot? = nil
+    var most = 0              // moves on by itself after this many (0: no limit)
 
     static func steps(for kind: StudioKind, shots: [ShotPlan.Shot]) -> [StudioStep] {
         switch kind {
@@ -61,6 +62,18 @@ struct StudioStep: Identifiable {
                                seconds: 20, judge: true),
                     StudioStep(name: "sign", say: "Their sign, straight on (that's where their colours come from).",
                                mode: .photo)]
+        case .sign:
+            return [StudioStep(name: "storefront", say: "Their storefront, logo or current sign, straight on: the 3D sign "
+                               + "takes its colour from it. Skip it if you picked a colour.", mode: .photo, judge: true,
+                               optional: true)]
+        case .listing:
+            return ListingRooms.all.indices.map { i in
+                let r = ListingRooms.all[i]
+                return StudioStep(name: ListingRooms.step(i), say: r.say + " Up to \(ListingRooms.perRoom) photos.",
+                                  mode: .photo, many: true, judge: true, optional: !r.required, most: ListingRooms.perRoom)
+            }
+        case .capture:
+            return []                 // 3D Capture has its own recorder (HoloCapture.swift)
         }
     }
 }
@@ -120,6 +133,8 @@ final class StudioShootModel: ObservableObject {
     var step: StudioStep? { index < steps.count ? steps[index] : nil }
     var done: Bool { index >= steps.count }
     var needsCamera: Bool { steps.contains { $0.mode != .voice } }
+    /// Every step can be skipped (the Sign Mockup's photo), so sending with nothing shot is fine.
+    var emptyOK: Bool { steps.allSatisfy { $0.optional } }
     var takenHere: Int {
         guard let s = step else { return 0 }
         return counts[s.name] ?? 0
@@ -136,7 +151,7 @@ final class StudioShootModel: ObservableObject {
     func begin() {
         guard !started else { return }
         started = true
-        let stills: [StudioKind] = [.proof, .jobsnap, .paper, .lot]
+        let stills: [StudioKind] = [.proof, .jobsnap, .paper, .lot, .sign, .listing]
         if needsCamera {
             camera.start(photos: stills.contains(kind), audio: kind == .repeatAfter, speaker: kind == .repeatAfter)
         }
@@ -258,8 +273,12 @@ final class StudioShootModel: ObservableObject {
         if s.name != "vin" { verdict = "Got it." }
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         if s.cue && s.name != "vin" { voice.say("Got it.") }
-        // A one-shot step moves on by itself (if it's still the one on screen).
-        if !s.many && s.mode != .take && step?.id == s.id { advance(clearing: false) }
+        // A one-shot step moves on by itself (if it's still the one on screen), and so does one that has its most.
+        if !s.many && s.mode != .take && step?.id == s.id {
+            advance(clearing: false)
+        } else if s.most > 0 && (counts[s.name] ?? 0) >= s.most && step?.id == s.id {
+            advance(clearing: false)
+        }
     }
 
     private func reject(_ c: StudioCapture, _ p: [ShotQuality.Problem], _ s: StudioStep) {
@@ -470,12 +489,16 @@ struct StudioFlowView: View {
     @State private var loading = false
     @State private var problem: String?
     @State private var shoot: StudioShootModel?
+    @State private var holo: HoloCaptureRecorder?
+    @State private var packed: [StudioCapture] = []    // 3D Capture's zip, kept for Try again
     @StateObject private var sender = StudioSend()
 
     var body: some View {
         ZStack {
             EarsBackdrop()
-            if stage == 1, let m = shoot {
+            if stage == 1, let r = holo {
+                HoloCaptureView(rec: r, close: close, send: { sendWalk(r) })
+            } else if stage == 1, let m = shoot {
                 StudioShootView(model: m, close: close, send: { send(m) })
             } else if stage == 2 {
                 sending
@@ -512,7 +535,17 @@ struct StudioFlowView: View {
         }
     }
 
-    private func field(_ f: StudioField) -> some View {
+    @ViewBuilder private func field(_ f: StudioField) -> some View {
+        if !f.choices.isEmpty {
+            choiceField(f)
+        } else if f.colour {
+            colourField(f)
+        } else {
+            textField(f)
+        }
+    }
+
+    private func textField(_ f: StudioField) -> some View {
         let binding = Binding<String>(get: { values[f.key] ?? "" }, set: { values[f.key] = $0 })
         return VStack(alignment: .leading, spacing: 6) {
             ChromeCaps(f.label)
@@ -525,6 +558,74 @@ struct StudioFlowView: View {
                 .padding(12)
                 .chromeInset(radius: 14)
         }
+    }
+
+    /// One of a few (the sign's style): the first is picked until you pick another.
+    private func choiceField(_ f: StudioField) -> some View {
+        let current: String = values[f.key] ?? f.choices.first?.key ?? ""
+        return VStack(alignment: .leading, spacing: 6) {
+            ChromeCaps(f.label)
+            HStack(spacing: 8) {
+                ForEach(f.choices.indices, id: \.self) { i in
+                    let c = f.choices[i]
+                    let on = current == c.key
+                    Button {
+                        Haptics.select()
+                        values[f.key] = c.key
+                    } label: {
+                        Text(c.label)
+                            .font(.system(size: 14, weight: .medium))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .foregroundStyle(on ? Color.black : Color.chromeText)
+                            .padding(.horizontal, 8)
+                            .frame(maxWidth: .infinity, minHeight: 40)
+                            .background(on ? Color.chromeIce : Color.white.opacity(0.08), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+        }
+        .onAppear {
+            if values[f.key] == nil, let first = f.choices.first { values[f.key] = first.key }
+        }
+    }
+
+    /// A colour well. Untouched, nothing is sent and the PC takes the colour from the photo (or the style's own).
+    private func colourField(_ f: StudioField) -> some View {
+        let picked: String? = values[f.key]
+        let binding = Binding<Color>(get: { StudioFlowView.color(hex: picked) ?? Color.chromeIce },
+                                     set: { values[f.key] = StudioFlowView.hex($0) })
+        return HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                ChromeCaps(f.label)
+                Text(picked ?? "Not picked")
+                    .font(.system(size: 13, design: .monospaced))
+                    .foregroundStyle(Color.chromeText2)
+            }
+            Spacer()
+            if picked != nil {
+                Button("Clear") { values[f.key] = nil }
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(Color.chromeIce)
+            }
+            ColorPicker(f.label, selection: binding, supportsOpacity: false)
+                .labelsHidden()
+        }
+        .padding(12)
+        .chromeInset(radius: 14)
+    }
+
+    static func color(hex: String?) -> Color? {
+        guard let h = hex, h.count == 7, h.hasPrefix("#"), let n = UInt32(h.dropFirst(), radix: 16) else { return nil }
+        return Color(red: Double((n >> 16) & 0xff) / 255, green: Double((n >> 8) & 0xff) / 255, blue: Double(n & 0xff) / 255)
+    }
+
+    static func hex(_ c: Color) -> String {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(c).getRed(&r, green: &g, blue: &b, alpha: &a)
+        return HoloColor.hex(r: Double(r), g: Double(g), b: Double(b))
     }
 
     private var consentBox: some View {
@@ -592,6 +693,11 @@ struct StudioFlowView: View {
             }
             return
         }
+        if kind == .capture {
+            holo = HoloCaptureRecorder()
+            stage = 1
+            return
+        }
         shoot = StudioShootModel(kind: kind, shots: [], lines: [])
         stage = 1
     }
@@ -610,6 +716,26 @@ struct StudioFlowView: View {
         }
     }
 
+    /// 3D Capture: pack the walk-around (frames, poses, seed points) as capture.zip, then the same send.
+    private func sendWalk(_ r: HoloCaptureRecorder) {
+        r.pack { url in
+            guard let url else { return }
+            let c = StudioCapture(name: "capture.zip", file: url, data: nil, type: "application/zip", thumb: r.thumb)
+            r.stop()
+            packed = [c]
+            sendPacked()
+        }
+    }
+
+    private func sendPacked() {
+        stage = 2
+        sender.send(kind: kind, fields: fields(), captures: packed) { id in
+            holo?.cleanUp()
+            finished(id)
+            dismiss()
+        }
+    }
+
     private var sending: some View {
         VStack(alignment: .leading, spacing: 16) {
             EarsHeader(caps: "Studio", title: "Sending to your PC") { close() }
@@ -620,7 +746,9 @@ struct StudioFlowView: View {
                 .foregroundStyle(Color.chromeText)
             if let p = sender.problem {
                 EarsNote(text: p, warn: true)
-                if let m = shoot {
+                if !packed.isEmpty {
+                    EarsButton(title: "Try again", icon: "arrow.clockwise") { sendPacked() }
+                } else if let m = shoot {
                     EarsButton(title: "Try again", icon: "arrow.clockwise") { send(m) }
                 }
             }
@@ -631,6 +759,8 @@ struct StudioFlowView: View {
 
     private func close() {
         shoot?.end()
+        holo?.stop()
+        holo?.cleanUp()
         dismiss()
     }
 }
@@ -768,7 +898,7 @@ struct StudioShootView: View {
                 EarsButton(title: "Keep it anyway", icon: "checkmark", tint: Color.chromeWarm) { model.keepAnyway() }
             }
         } else if model.done {
-            if model.captures.isEmpty {
+            if model.captures.isEmpty && !model.emptyOK {
                 EarsButton(title: "Nothing shot yet: start over", icon: "arrow.counterclockwise") { model.restart() }
             } else {
                 EarsButton(title: "Send it to your PC", icon: "paperplane.fill") { send() }

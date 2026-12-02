@@ -106,6 +106,62 @@ final class OrbitCrawlTests: XCTestCase {
         }
     }
 
+    /// A button by its identifier, scrolling down to it (Studio's grid is lazy: tiles below the fold aren't there yet).
+    private func scrolled(_ app: XCUIApplication, to id: String) -> XCUIElement? {
+        let e = app.buttons[id]
+        for _ in 0..<6 {
+            if e.exists && e.isHittable { return e }
+            app.swipeUp()
+            sleep(1)
+        }
+        return e.exists && e.isHittable ? e : nil
+    }
+
+    /// ORBIT 3.0 phase 5 in Studio: Sign Mockup, Listing Kit and 3D Capture through their details to the camera
+    /// screen (3D Capture says it needs ARKit here), then Rave's list.
+    func test05HoloStudio() {
+        pairIfNeeded(launch())
+        for kind in ["sign", "listing", "capture"] {
+            let app = launch(route: "studio")
+            guard let tile = scrolled(app, to: "studio.kind." + kind) else {
+                XCTFail("No Studio tile for \(kind)")
+                app.terminate()
+                continue
+            }
+            tile.tap()
+            sleep(2)
+            shot(app, "studio-" + kind + "-details")
+            let field = app.textFields.firstMatch
+            if field.waitForExistence(timeout: 3) {
+                field.tap()
+                field.typeText("Oak Street Tire\n")
+                sleep(1)
+            }
+            if let go = scrolled(app, to: "Start shooting") {
+                go.tap()
+                sleep(3)
+                allowSystemPrompts()
+            } else {
+                XCTFail("No Start shooting for \(kind)")
+            }
+            shot(app, "studio-" + kind + "-shoot")
+            print("CRAWL studio \(kind)")
+            alive(app, after: "studio \(kind)")
+            app.terminate()
+        }
+        let app = launch(route: "studio")
+        if let rave = scrolled(app, to: "studio.rave") {
+            rave.tap()
+            sleep(3)
+            shot(app, "studio-rave")
+            print("CRAWL studio rave")
+            alive(app, after: "rave")
+        } else {
+            XCTFail("No Rave entry in Studio")
+        }
+        app.terminate()
+    }
+
     /// The tab bar, then every hittable button on Home, one tap each from a fresh launch.
     func test04Buttons() {
         pairIfNeeded(launch())

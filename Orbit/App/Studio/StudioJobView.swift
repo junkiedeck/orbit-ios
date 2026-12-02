@@ -13,6 +13,7 @@ final class StudioJobModel: ObservableObject {
     @Published var problem: String?
     @Published var notice: String?
     @Published var shared: [String: URL] = [:]
+    @Published private(set) var tours: [StudioJob] = []      // finished 3D Captures a listing can link
 
     let id: String
     private var polling = false
@@ -125,8 +126,8 @@ final class StudioJobModel: ObservableObject {
         }
     }
 
-    /// A video or photo to a temp file, so the share sheet can save it or send it.
-    func fetch(_ name: String) {
+    /// A video or photo to a temp file, so the share sheet can save it or send it; `then` runs once it's here.
+    func fetch(_ name: String, then: ((URL) -> Void)? = nil) {
         guard let src = url(name) else { return }
         busy = true
         Task { [weak self] in
@@ -138,6 +139,7 @@ final class StudioJobModel: ObservableObject {
                 await MainActor.run {
                     self?.busy = false
                     self?.shared[name] = dest
+                    then?(dest)
                 }
             } catch {
                 await MainActor.run {
@@ -145,6 +147,15 @@ final class StudioJobModel: ObservableObject {
                     self?.problem = "That file didn't download. Try again."
                 }
             }
+        }
+    }
+
+    /// The 3D Captures that are made, for a listing's 3D tour.
+    func loadTours() {
+        Task { [weak self] in
+            guard let list = try? await StudioAPI.jobs().jobs else { return }
+            let ready = list.filter { $0.kind == .capture && $0.ready }
+            await MainActor.run { self?.tours = ready }
         }
     }
 }
@@ -227,11 +238,15 @@ struct StudioJobView: View {
             EarsButton(title: "Try again", icon: "arrow.clockwise") { model.remake() }
         } else {
             if j.page != nil { pageCard(j) }
+            ForEach(j.outputs.filter { $0.kind == "model" }) { o in modelCard(o, j) }
+            if j.kind == .capture { captureFacts(j) }
             ForEach(j.outputs.filter { $0.kind == "video" }) { o in videoCard(o) }
             ForEach(j.outputs.filter { $0.kind == "image" }) { o in imageCard(o) }
             ForEach(j.outputs.filter { $0.kind == "page" && $0.name != "page.html" }) { o in extraPage(o) }
             if j.kind == .shelf { shelfEditor(j) }
             if j.kind == .lot { lotEditor(j) }
+            ForEach(j.outputs.filter { $0.kind == "file" }) { o in fileCard(o) }
+            if j.kind == .listing { listingEditor(j) }
             if j.actions > 0 {
                 EarsNote(text: StudioJobView.pressNote(j.actions))
             }
@@ -388,6 +403,106 @@ struct StudioJobView: View {
                        height: 34, fontSize: 13) { model.fetch(o.name) }
                 .disabled(model.busy)
         }
+    }
+
+    // MARK: 3D (phase 5)
+
+    /// The sign: AR Quick Look at real size, on their wall (or the sidewalk for an A-frame), and the file to send them.
+    private func modelCard(_ o: StudioOutput, _ j: StudioJob) -> some View {
+        let wall: Bool = (j.data["wall"] as? Bool) ?? true
+        let how: String = wall ? "Opens in AR at its real size. Point the phone at their wall and it sticks there."
+                               : "Opens in AR at its real size. Point the phone at the sidewalk and it stands there."
+        return VStack(alignment: .leading, spacing: 8) {
+            ChromeCaps(o.title)
+            Text(how)
+                .font(.system(size: 14))
+                .foregroundStyle(Color.chromeText2)
+                .fixedSize(horizontal: false, vertical: true)
+            EarsButton(title: model.busy && model.shared[o.name] == nil ? "Getting it…" : "See it in AR", icon: "arkit") {
+                if let f = model.shared[o.name] {
+                    HoloQuickLook.show(f)
+                } else {
+                    model.fetch(o.name) { f in HoloQuickLook.show(f) }
+                }
+            }
+            .disabled(model.busy)
+            if let f = model.shared[o.name] {
+                ShareLink(item: f) {
+                    Label("Send the 3D sign (it opens in AR on their iPhone)", systemImage: "square.and.arrow.up")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(Color.chromeIce)
+                }
+            }
+        }
+    }
+
+    private func fileCard(_ o: StudioOutput) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ChromeCaps(o.title)
+            shareRow(o)
+        }
+    }
+
+    private func captureFacts(_ j: StudioJob) -> some View {
+        let frames = Int(EarsAPI.num(j.data["frames"]))
+        let splats = Int(EarsAPI.num(j.data["splats"]))
+        let mb = EarsAPI.num(j.data["mb"])
+        let made: String = "Made from \(frames) frames: \(splats.formatted()) splats, "
+            + String(format: "%.1f", mb) + " MB. Drag to spin it, pinch to zoom."
+        return Text(made)
+            .font(.system(size: 13))
+            .foregroundStyle(Color.chromeText2)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// The listing's price (the page updates) and its 3D tour: a finished 3D Capture of the house.
+    private func listingEditor(_ j: StudioJob) -> some View {
+        let now = EarsAPI.str(j.raw["price"])
+        let tour = EarsAPI.str(j.raw["tour"])
+        let linked = model.tours.first { $0.id == tour }
+        return VStack(alignment: .leading, spacing: 10) {
+            ChromeCaps("Price")
+            HStack(spacing: 10) {
+                TextField(now.isEmpty ? "$425,000" : now, text: $price)
+                    .font(.system(size: 16))
+                    .foregroundStyle(Color.chromeText)
+                    .padding(10)
+                    .chromeInset(radius: 12)
+                ChromePill(title: "Save", trailing: "checkmark", height: 38, fontSize: 13) {
+                    model.edit(["price": price], note: "Price saved. The listing page is updated.")
+                }
+                .disabled(price.trimmingCharacters(in: .whitespaces).isEmpty || model.busy)
+            }
+            ChromeCaps("3D tour")
+            if !tour.isEmpty {
+                HStack(spacing: 10) {
+                    Text(linked.map { "Linked: " + $0.title } ?? "Linked to a 3D Capture.")
+                        .font(.system(size: 14))
+                        .foregroundStyle(Color.chromeText)
+                    Spacer()
+                    ChromePill(title: "Remove", trailing: "xmark", height: 34, fontSize: 13) {
+                        model.edit(["tour": ""], note: "The 3D tour is off the listing.")
+                    }
+                    .disabled(model.busy)
+                }
+            } else if model.tours.isEmpty {
+                Text("Walk through the house with 3D Capture; once it's made, link it here.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.chromeText2)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                ForEach(model.tours.prefix(5)) { t in
+                    ChromePill(title: "Link " + t.title, trailing: "link", height: 34, fontSize: 13) {
+                        model.edit(["tour": t.id], note: "Linked. The button shows on the listing once that 3D Capture is published.")
+                    }
+                    .disabled(model.busy)
+                }
+            }
+            Text("The tour button shows on the listing once its 3D Capture is published.")
+                .font(.system(size: 12))
+                .foregroundStyle(Color.chromeText3)
+        }
+        .onAppear { model.loadTours() }
     }
 
     // MARK: fixes before it goes out

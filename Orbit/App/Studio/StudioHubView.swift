@@ -75,6 +75,7 @@ struct StudioHubView: View {
     @State private var open: StudioJobRef?
     @State private var made: String?
     @State private var askCrew = false
+    @State private var rave = false
     @State private var crewBusiness = ""
 
     private static let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
@@ -89,6 +90,7 @@ struct StudioHubView: View {
                     LazyVGrid(columns: StudioHubView.columns, spacing: 12) {
                         ForEach(StudioKind.allCases) { k in tile(k) }
                     }
+                    raveEntry
                     if let n = hub.notice { EarsNote(text: n) }
                     if let p = hub.problem { EarsNote(text: p, warn: true) }
                     jobsList
@@ -107,6 +109,7 @@ struct StudioHubView: View {
         .fullScreenCover(item: $open, onDismiss: { hub.load() }) { ref in
             StudioJobView(id: ref.id)
         }
+        .fullScreenCover(isPresented: $rave) { RaveView() }
         .alert("New crew link", isPresented: $askCrew) {
             TextField("Business", text: $crewBusiness)
             Button("Make the link") { hub.newCrewLink(business: crewBusiness) }
@@ -150,6 +153,39 @@ struct StudioHubView: View {
             .chromeGlass(radius: 20)
         }
         .buttonStyle(ChromePress())
+        .accessibilityIdentifier("studio.kind." + k.rawValue)
+    }
+
+    /// #36 Rave: QR links and the customers' video reviews.
+    private var raveEntry: some View {
+        Button {
+            Haptics.tap()
+            rave = true
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "star.bubble")
+                    .font(.system(size: 20))
+                    .foregroundStyle(Color.chromeIce)
+                    .frame(width: 30)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Rave video reviews")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Color.chromeText)
+                    Text("A QR card: customers film a 15-second review, the owner says yes, you publish.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.chromeText2)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .foregroundStyle(Color.chromeText3)
+            }
+            .padding(14)
+            .chromeGlass(radius: 18)
+        }
+        .buttonStyle(ChromePress())
+        .accessibilityIdentifier("studio.rave")
     }
 
     @ViewBuilder private var jobsList: some View {

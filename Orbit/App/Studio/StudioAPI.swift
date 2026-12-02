@@ -5,7 +5,7 @@ import Foundation
 // on the internet until the user confirms Publish.
 
 enum StudioKind: String, CaseIterable, Identifiable {
-    case proof, jobsnap, shelf, paper, repeatAfter = "repeat", director, shots, lot, tenmin
+    case proof, jobsnap, shelf, paper, repeatAfter = "repeat", director, shots, lot, tenmin, sign, listing, capture
 
     var id: String { rawValue }
 
@@ -20,6 +20,9 @@ enum StudioKind: String, CaseIterable, Identifiable {
         case .shots: return "Shot Caller"
         case .lot: return "Lot Shooter"
         case .tenmin: return "Ten-Minute Website"
+        case .sign: return "Sign Mockup"
+        case .listing: return "Listing Kit"
+        case .capture: return "3D Capture"
         }
     }
 
@@ -34,6 +37,9 @@ enum StudioKind: String, CaseIterable, Identifiable {
         case .shots: return "video.badge.waveform"
         case .lot: return "car"
         case .tenmin: return "globe"
+        case .sign: return "storefront"
+        case .listing: return "house"
+        case .capture: return "rotate.3d"
         }
     }
 
@@ -49,6 +55,9 @@ enum StudioKind: String, CaseIterable, Identifiable {
         case .shots: return "Rose calls the shots in your AirPods and rejects bad takes. A month of short videos."
         case .lot: return "Rose calls the angles, the phone reads the VIN, NHTSA fills the specs: a listing per car."
         case .tenmin: return "The owner talks for two minutes, you film twenty seconds and the sign: their finished site."
+        case .sign: return "Their name as a real 3D sign (neon, letters, lightbox or A-frame) to see on their wall in AR."
+        case .listing: return "Room-by-room photos made MLS-ready, a fair-housing-safe listing and a page. For realtors."
+        case .capture: return "Walk around a room or a product for a minute: Rose's PC makes a 3D scene anyone can spin."
         }
     }
 
@@ -71,6 +80,21 @@ enum StudioKind: String, CaseIterable, Identifiable {
         case .lot: return [biz, phone, StudioField(key: "price", label: "Price", hint: "$8,900"),
                            StudioField(key: "notes", label: "Anything a buyer should know (optional)", hint: "")]
         case .tenmin: return [biz, trade, city, phone]
+        case .sign:
+            return [StudioField(key: "business", label: "What the sign says", hint: "Oak Street Tire"),
+                    StudioField(key: "line2", label: "Second line (optional)", hint: "Open 7 days"),
+                    StudioField(key: "style", label: "Style", hint: "",
+                                choices: [("neon", "Neon"), ("letters", "Letters"), ("lightbox", "Lightbox"),
+                                          ("aframe", "A-frame")]),
+                    StudioField(key: "color", label: "Colour (optional: or from their storefront photo)", hint: "",
+                                colour: true)]
+        case .listing:
+            return [StudioField(key: "business", label: "Agent or brokerage", hint: "Elm Street Realty"),
+                    StudioField(key: "phone", label: "Agent's phone", hint: "555-0100", keyboard: .phone),
+                    StudioField(key: "price", label: "Price", hint: "$425,000"),
+                    StudioField(key: "notes", label: "Beds, baths, what's new (optional)", hint: "3 bed, 2 bath, new roof 2024")]
+        case .capture:
+            return [StudioField(key: "business", label: "What you're capturing", hint: "Oak Street Tire showroom")]
         }
     }
 }
@@ -81,6 +105,8 @@ struct StudioField: Identifiable {
     let label: String
     let hint: String
     var keyboard: Keyboard = .text
+    var choices: [(key: String, label: String)] = []     // pick one instead of typing (the first is the default)
+    var colour = false                                   // a colour well; the value is "#rrggbb"
     var id: String { key }
 }
 

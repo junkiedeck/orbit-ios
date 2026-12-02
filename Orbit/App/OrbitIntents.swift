@@ -113,6 +113,7 @@ final class OrbitRouter: ObservableObject {
         case "halo": return .halo
         case "spar", "sparring", "practice": return .spar
         case "studio", "products", "jobsnap", "proof": return .studio          // ORBIT 3.0 phase 3
+        case "rave", "reviews", "sign", "signs", "listing", "listings": return .studio   // phase 5, inside Studio
         case "hunt", "hot", "signals", "scanner", "trucks", "enhance": return .hunt   // ORBIT 3.0 phase 4
         case "tool":
             return LensTool(rawValue: queryValue(url, "name").lowercased()).map { .lensTool($0) } ?? .vision
