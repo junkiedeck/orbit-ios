@@ -46,6 +46,8 @@ enum ShellScreen: Identifiable {
     case bio                              // ORBIT 3.0 #17 Bio Mode
     case looks                            // ORBIT 3.0 #16 Shape-shifter
     case ghost                            // ORBIT 3.0 #15 Ghost Hands
+    case genesis                          // ORBIT 3.0 #22 Genesis
+    case genesisTool(String)              // one of its tools
     case lensTools                        // the tool picker (sheet)
     case lensTool(LensTool)               // the Lens, opened straight into one tool
     case scout(ScoutTrip)
@@ -89,6 +91,8 @@ enum ShellScreen: Identifiable {
         case .bio: return "bio"
         case .looks: return "looks"
         case .ghost: return "ghost"
+        case .genesis: return "genesis"
+        case .genesisTool(let id): return "genesis-" + id
         case .lensTools: return "lenstools"
         case .lensTool(let t): return "lens-" + t.rawValue
         case .scout(let t): return "scout-" + t.id.uuidString
@@ -251,6 +255,8 @@ struct ShellRoot: View {
         case .bio: BioView()
         case .looks: LooksView()
         case .ghost: GhostView()
+        case .genesis: GenesisView()
+        case .genesisTool(let id): GenesisToolView(id: id)
         case .lensTools: ShellLensTools(show: show)
         case .lensTool(let t): ShellLensWithTool(tool: t)
         case .scout(let t): CityMapView(target: t.target)
@@ -379,6 +385,8 @@ struct ShellRoot: View {
         case .bio: show(.bio)
         case .looks: show(.looks)
         case .ghost: show(.ghost)
+        case .genesis: show(.genesis)
+        case .genesisTool(let id): show(.genesisTool(id))
         case .lensTool(let t): show(.lensTool(t))
         }
     }

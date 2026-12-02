@@ -16,6 +16,7 @@ struct ShellAppsGrid: View {
     let show: (ShellScreen) -> Void
     @Environment(\.dismiss) private var dismiss
     @AppStorage("orbitShowExtras") private var showExtras = false
+    @ObservedObject private var genesis = GenesisStore.shared          // 3.0 #22: the tools Rose made
 
     static let apps: [ShellApp] = [
         ShellApp(id: "powerhour", title: "Power Hour", icon: "bolt", screen: .powerHour),
@@ -27,6 +28,7 @@ struct ShellAppsGrid: View {
         ShellApp(id: "bio", title: "Bio Mode", icon: "heart.text.square", screen: .bio),   // 3.0 #17
         ShellApp(id: "looks", title: "Shape-shifter", icon: "paintpalette", screen: .looks),   // 3.0 #16
         ShellApp(id: "ghost", title: "Ghost Hands", icon: "hand.tap", screen: .ghost),   // 3.0 #15
+        ShellApp(id: "genesis", title: "Genesis", icon: "wand.and.stars", screen: .genesis),   // 3.0 #22
         ShellApp(id: "money", title: "Money", icon: "dollarsign.circle", screen: .money),
         ShellApp(id: "crew", title: "Crew", icon: "person.3", screen: .crew),
         ShellApp(id: "radio", title: "Radio Rose", icon: "radio", screen: .radio),
@@ -76,6 +78,7 @@ struct ShellAppsGrid: View {
                             }
                         }
                     }
+                    if !genesis.tools.isEmpty { madeByRose }
                     ChromeCaps("In your ears")
                         .padding(.top, 4)
                     LazyVGrid(columns: ShellAppsGrid.columns, spacing: 12) {
@@ -102,6 +105,22 @@ struct ShellAppsGrid: View {
         }
         .presentationBackground(Color.black)
         .preferredColorScheme(.dark)
+        .task { await genesis.sync() }
+    }
+
+    /// ORBIT 3.0 #22 Genesis: each tool Rose wrote is a tile of its own.
+    private var madeByRose: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            ChromeCaps("Made by Rose")
+                .padding(.top, 4)
+            LazyVGrid(columns: ShellAppsGrid.columns, spacing: 12) {
+                ForEach(genesis.tools) { t in
+                    ChromeTile(icon: GenesisStore.symbol(t.icon), label: t.name, radius: 22, height: 88, iconSize: 24) {
+                        show(.genesisTool(t.id))
+                    }
+                }
+            }
+        }
     }
 
     private var extrasToggle: some View {

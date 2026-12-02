@@ -10,7 +10,8 @@ import XCTest
 final class OrbitCrawlTests: XCTestCase {
     static let routes = ["here", "powerhour", "walkin", "money", "crew", "brainlab", "pipeline", "rose", "timelapse",
                          "vision", "core", "palette", "capture", "missions", "copilot", "briefing", "radio",
-                         "live", "deck", "whisper", "wingman", "talk", "halo", "spar", "studio", "hunt", "shield", "eye", "bio", "looks", "ghost"]
+                         "live", "deck", "whisper", "wingman", "talk", "halo", "spar", "studio", "hunt", "shield", "eye", "bio", "looks", "ghost",
+                         "genesis"]
     static let tools = ["spatial", "measure", "objects", "text", "lookup", "lift", "docs", "brand", "filters",
                         "body", "air", "translate", "insight", "count"]
 
@@ -287,6 +288,34 @@ final class OrbitCrawlTests: XCTestCase {
         shot(app, "ghost")
         print("CRAWL ghost")
         alive(app, after: "ghost")
+        app.terminate()
+    }
+
+    /// ORBIT 3.0 #22 Genesis: the screen opens, and a tool's page runs in its walled-off web view with ORBIT's bridge
+    /// (saved data, haptics) while its no-network policy holds. Under -orbitUITest the app carries one built-in tool,
+    /// "Bridge check", that tests exactly that and says "Bridge OK" (the fake PC is offline).
+    func test14Genesis() {
+        pairIfNeeded(launch())
+        var app = launch(route: "genesis")
+        let status = app.staticTexts["genesis.status"].firstMatch
+        XCTAssertTrue(status.waitForExistence(timeout: 8), "No Genesis status line")
+        sleep(1)
+        shot(app, "genesis")
+        print("CRAWL genesis")
+        alive(app, after: "genesis")
+        app.terminate()
+
+        app = launch(route: "genesis?id=uitest-bridge")
+        let ok = app.staticTexts["Bridge OK"].firstMatch
+        let passed = ok.waitForExistence(timeout: 20)
+        if !passed {
+            let said = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Bridge' OR label BEGINSWITH 'Checking'")).firstMatch
+            print("CRAWL genesis tool says: " + (said.exists ? said.label : "nothing"))
+        }
+        XCTAssertTrue(passed, "The Genesis bridge check didn't pass")
+        shot(app, "genesis-tool")
+        print("CRAWL genesis tool")
+        alive(app, after: "genesis tool")
         app.terminate()
     }
 
