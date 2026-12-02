@@ -11,7 +11,7 @@ final class OrbitCrawlTests: XCTestCase {
     static let routes = ["here", "powerhour", "walkin", "money", "crew", "brainlab", "pipeline", "rose", "timelapse",
                          "vision", "core", "palette", "capture", "missions", "copilot", "briefing", "radio",
                          "live", "deck", "whisper", "wingman", "talk", "halo", "spar", "studio", "hunt", "shield", "eye", "bio", "looks", "ghost",
-                         "genesis", "town", "avatar"]
+                         "genesis", "town", "avatar", "highlights"]
     static let tools = ["spatial", "measure", "objects", "text", "lookup", "lift", "docs", "brand", "filters",
                         "body", "air", "translate", "insight", "count"]
 
@@ -349,6 +349,22 @@ final class OrbitCrawlTests: XCTestCase {
         shot(app, "avatar")
         print("CRAWL avatar")
         alive(app, after: "avatar")
+        app.terminate()
+    }
+
+    /// ORBIT 3.0 #44 Highlight Factory: the game form asks who gave the OK to film, and filming stays off until that's
+    /// filled in and the family-only rule is ticked.
+    func test17Highlights() {
+        pairIfNeeded(launch())
+        let app = launch(route: "highlights")
+        let ok = app.textFields["highlights.permission"].firstMatch
+        XCTAssertTrue(ok.waitForExistence(timeout: 8), "No 'who said yes' field")
+        let start = app.buttons["highlights.start"].firstMatch
+        XCTAssertTrue(start.exists && !start.isEnabled, "Filming should be off until someone said yes")
+        sleep(1)
+        shot(app, "highlights")
+        print("CRAWL highlights")
+        alive(app, after: "highlights")
         app.terminate()
     }
 
