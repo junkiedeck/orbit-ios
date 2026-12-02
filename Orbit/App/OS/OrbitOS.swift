@@ -406,9 +406,10 @@ struct CoachResult: Decodable {
     let lines: [CoachLine]
     let unresolved: [String]
     let caution: String
+    let whisper: String                    // ORBIT 3.0 Whisper: at most 12 words for his ear ("" = keep listening)
     let seconds: Double
 
-    private enum K: String, CodingKey { case cue, lines, unresolved, caution, seconds }
+    private enum K: String, CodingKey { case cue, lines, unresolved, caution, whisper, seconds }
     private enum Q: String, CodingKey { case title, detected, approach }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: K.self)
@@ -424,6 +425,7 @@ struct CoachResult: Decodable {
         lines = c.list(CoachLine.self, .lines)
         unresolved = c.strings(.unresolved)
         caution = c.str(.caution)
+        whisper = c.str(.whisper)
         seconds = c.num(.seconds)
     }
 }

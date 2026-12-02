@@ -24,6 +24,12 @@ final class LiveSpeech: NSObject, ObservableObject {
 
     /// Command mode: the whole utterance once. Continuous mode: each finished sentence.
     var onUtterance: ((String) -> Void)?
+    /// ORBIT 3.0 ears: the mic level in dBFS for every buffer, on the audio thread (Talk Meter, cutting in on Rose).
+    var onDecibels: ((Float) -> Void)?
+    /// ORBIT 3.0 ears: how long a pause ends a sentence in continuous mode, from what was said so far (TurnTiming).
+    var endDelay: ((String) -> TimeInterval)?
+    /// ORBIT 3.0 Whisper: the iPhone's own mic hears the room while the AirPods only play (set before start).
+    var roomMic = false
 
     private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
     private var engine = AVAudioEngine()
@@ -122,8 +128,12 @@ final class LiveSpeech: NSObject, ObservableObject {
         SoundFX.shared.holdForMic()
         let s = AVAudioSession.sharedInstance()
         do {
-            try s.setCategory(.playAndRecord, mode: .spokenAudio, options: [.defaultToSpeaker, .allowBluetooth, .duckOthers])
+            let room: AVAudioSession.CategoryOptions = [.defaultToSpeaker, .allowBluetoothA2DP, .duckOthers]
+            let ears: AVAudioSession.CategoryOptions = [.defaultToSpeaker, .allowBluetooth, .duckOthers]
+            try s.setCategory(.playAndRecord, mode: .spokenAudio, options: roomMic ? room : ears)
             try s.setActive(true, options: .notifyOthersOnDeactivation)
+            let mic = roomMic ? s.availableInputs?.first(where: { $0.portType == .builtInMic }) : nil
+            try? s.setPreferredInput(mic)
         } catch {
             retries += 1
             if retries <= 3 {
@@ -161,6 +171,7 @@ final class LiveSpeech: NSObject, ObservableObject {
             var sum: Float = 0
             for i in 0..<n { sum += ch[i] * ch[i] }
             let rms = sqrt(sum / Float(max(n, 1)))
+            self.onDecibels?(20 * log10(max(rms, 0.000_000_1)))
             let v = min(1, CGFloat(rms) * 12)
             DispatchQueue.main.async { self.level = self.level * 0.6 + v * 0.4 }
         }
@@ -218,7 +229,7 @@ final class LiveSpeech: NSObject, ObservableObject {
             failures = 0
             let text = r.bestTranscription.formattedString
             partial = text
-            if r.isFinal { finish(text) } else { arm(continuous ? 1.6 : 1.25) }
+            if r.isFinal { finish(text) } else { arm(continuous ? (endDelay?(text) ?? 1.6) : 1.25) }
         } else if error != nil {
             failures += 1
             if !partial.isEmpty { finish(partial) }

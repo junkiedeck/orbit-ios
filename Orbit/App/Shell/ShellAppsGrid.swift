@@ -32,6 +32,17 @@ struct ShellAppsGrid: View {
         ShellApp(id: "core", title: "Core", icon: "circle.hexagongrid", screen: .core),
     ]
 
+    /// ORBIT 3.0 phase 2: the tools that work with AirPods in.
+    static let ears: [ShellApp] = [
+        ShellApp(id: "live", title: "Rose Live", icon: "waveform", screen: .live),
+        ShellApp(id: "deck", title: "Swipe Deck", icon: "rectangle.stack", screen: .deck),
+        ShellApp(id: "halo", title: "Halo", icon: "scope", screen: .halo),
+        ShellApp(id: "spar", title: "Sparring", icon: "figure.boxing", screen: .spar),
+        ShellApp(id: "talk", title: "Talk Meter", icon: "speedometer", screen: .talk),
+        ShellApp(id: "whisper", title: "Whisper", icon: "ear", screen: .whisper),
+        ShellApp(id: "wingman", title: "Call Wingman", icon: "phone.and.waveform", screen: .wingman),
+    ]
+
     /// ORBIT 3.0: the side projects, folded away under the money tools (still one tap open).
     static let extras: [ShellApp] = [
         ShellApp(id: "brainlab", title: "Brain Lab", icon: "function", screen: .brainLab),
@@ -54,6 +65,15 @@ struct ShellAppsGrid: View {
                     LazyVGrid(columns: ShellAppsGrid.columns, spacing: 12) {
                         ForEach(ShellAppsGrid.apps) { a in
                             ChromeTile(icon: a.icon, label: a.title, radius: 22, height: 96, iconSize: 26) {
+                                show(a.screen)
+                            }
+                        }
+                    }
+                    ChromeCaps("In your ears")
+                        .padding(.top, 4)
+                    LazyVGrid(columns: ShellAppsGrid.columns, spacing: 12) {
+                        ForEach(ShellAppsGrid.ears) { a in
+                            ChromeTile(icon: a.icon, label: a.title, radius: 22, height: 88, iconSize: 24) {
                                 show(a.screen)
                             }
                         }

@@ -1,5 +1,6 @@
 // swift-tools-version:5.9
-// ORBIT Spatial core: the pure-Swift half of ORBIT Spatial (math, filters, gestures, world model), built as a
+// ORBIT Spatial core and Ears core: the pure-Swift halves of ORBIT Spatial (math, filters, gestures, world model)
+// and of the AirPods features (head gestures, Halo, Talk Meter, turn-taking), built as a
 // package only so CI can unit-test it on the Mac runner (`swift test`). The app compiles the same files directly
 // (project.yml includes Orbit/), so nothing here is a dependency of the app.
 import PackageDescription
@@ -10,5 +11,8 @@ let package = Package(
     targets: [
         .target(name: "SpatialCore", path: "Orbit/App/Spatial/Core"),
         .testTarget(name: "SpatialCoreTests", dependencies: ["SpatialCore"], path: "OrbitTests/SpatialCore"),
+        // ORBIT 3.0 phase 2 (ears): head gestures, Halo's ring, Talk Meter, turn-taking, street bearings
+        .target(name: "EarsCore", path: "Orbit/App/Ears/Core"),
+        .testTarget(name: "EarsCoreTests", dependencies: ["EarsCore"], path: "OrbitTests/EarsCore"),
     ]
 )

@@ -91,6 +91,22 @@ enum RoseAPI {
         return (try? JSONSerialization.jsonObject(with: res.0)) as? [String: Any] ?? [:]
     }
 
+    /// A streamed POST (server-sent events, ORBIT 3.0 #1 Rose Live): the reply's lines as they arrive. Cancelling the
+    /// task that reads them hangs up, which stops Rose's PC too.
+    static func lines(_ path: String, body: [String: Any], timeout: TimeInterval = 60) async throws -> AsyncLineSequence<URLSession.AsyncBytes> {
+        var r = try request(path, timeout: timeout)
+        r.httpMethod = "POST"
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        r.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let res: (URLSession.AsyncBytes, URLResponse)
+        do { res = try await session.bytes(for: r) } catch { throw trail(path, .offline) }
+        let code = (res.1 as? HTTPURLResponse)?.statusCode ?? 0
+        if code == 403 { throw trail(path, .rejected) }
+        guard code == 200 else { throw trail(path, .server(code)) }
+        return res.0.lines
+    }
+
     /// Raw bytes (audio, images) from the portal with this phone's key.
     static func data(_ path: String, timeout: TimeInterval = 30) async throws -> Data {
         let r = try request(path, timeout: timeout)

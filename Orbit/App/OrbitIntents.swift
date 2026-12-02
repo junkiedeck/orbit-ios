@@ -13,6 +13,7 @@ enum OrbitRoute: Equatable {
     // ORBIT OS (1.0): the intelligence layer
     case vision, core, palette, capture, missions, copilot, briefing
     case radio                                     // ORBIT 3.0 #48 Radio Rose
+    case live, deck, whisper, wingman, talk, halo, spar    // ORBIT 3.0 phase 2: in your ears
     /// One Lens tool, opened directly: orbit://spatial, orbit://measure, orbit://tool?name=docs
     case lensTool(LensTool)
 }
@@ -39,6 +40,13 @@ extension OrbitRoute: Identifiable {
         case .copilot: return "copilot"
         case .briefing: return "briefing"
         case .radio: return "radio"
+        case .live: return "live"
+        case .deck: return "deck"
+        case .whisper: return "whisper"
+        case .wingman: return "wingman"
+        case .talk: return "talk"
+        case .halo: return "halo"
+        case .spar: return "spar"
         case .lensTool(let t): return "tool:" + t.rawValue
         }
     }
@@ -93,6 +101,13 @@ final class OrbitRouter: ObservableObject {
         case "copilot": return .copilot
         case "briefing", "brief": return .briefing
         case "radio", "radiorose", "show": return .radio
+        case "live", "roselive": return .live                          // ORBIT 3.0 phase 2: in your ears
+        case "deck", "swipe", "swipedeck", "nod": return .deck
+        case "whisper": return .whisper
+        case "wingman", "callwingman": return .wingman
+        case "talk", "talkmeter": return .talk
+        case "halo": return .halo
+        case "spar", "sparring", "practice": return .spar
         case "tool":
             return LensTool(rawValue: queryValue(url, "name").lowercased()).map { .lensTool($0) } ?? .vision
         default:

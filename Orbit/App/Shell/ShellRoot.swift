@@ -38,6 +38,7 @@ enum ShellScreen: Identifiable {
     case voice, vision, palette, missions, memory, briefing, core, capture, copilot, decisions
     case powerHour, walkIn, money, crew, brainLab, timelapse, pipeline, deals, markets, apps
     case radio                            // ORBIT 3.0 #48 Radio Rose
+    case live, deck, whisper, wingman, talk, halo, spar     // ORBIT 3.0 phase 2: in your ears
     case lensTools                        // the tool picker (sheet)
     case lensTool(LensTool)               // the Lens, opened straight into one tool
     case scout(ScoutTrip)
@@ -67,6 +68,13 @@ enum ShellScreen: Identifiable {
         case .markets: return "markets"
         case .apps: return "apps"
         case .radio: return "radio"
+        case .live: return "live"
+        case .deck: return "deck"
+        case .whisper: return "whisper"
+        case .wingman: return "wingman"
+        case .talk: return "talk"
+        case .halo: return "halo"
+        case .spar: return "spar"
         case .lensTools: return "lenstools"
         case .lensTool(let t): return "lens-" + t.rawValue
         case .scout(let t): return "scout-" + t.id.uuidString
@@ -215,6 +223,13 @@ struct ShellRoot: View {
         case .markets: MarketsView()
         case .apps: ShellAppsGrid(show: show)
         case .radio: RadioRoseView()
+        case .live: RoseLiveView()
+        case .deck: SwipeDeckView()
+        case .whisper: WhisperView()
+        case .wingman: WingmanView()
+        case .talk: TalkMeterView()
+        case .halo: HaloView()
+        case .spar: SparringView()
         case .lensTools: ShellLensTools(show: show)
         case .lensTool(let t): ShellLensWithTool(tool: t)
         case .scout(let t): CityMapView(target: t.target)
@@ -329,6 +344,13 @@ struct ShellRoot: View {
         case .copilot: show(.copilot)
         case .briefing: show(.briefing)
         case .radio: show(.radio)
+        case .live: show(.live)
+        case .deck: show(.deck)
+        case .whisper: show(.whisper)
+        case .wingman: show(.wingman)
+        case .talk: show(.talk)
+        case .halo: show(.halo)
+        case .spar: show(.spar)
         case .lensTool(let t): show(.lensTool(t))
         }
     }
