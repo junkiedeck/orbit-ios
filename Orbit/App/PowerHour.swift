@@ -611,6 +611,8 @@ struct PowerHourView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var run = PowerHourRun()
+    @StateObject private var lockIn = LockInModel()       // ORBIT 3.0 #21 the Lock-In (kept by Rose's PC)
+    @State private var showLockIn = false
 
     init() {}
 
@@ -641,6 +643,10 @@ struct PowerHourView: View {
         }
         .preferredColorScheme(.dark)
         .task { await run.firstLoad() }
+        .task { await lockIn.load() }
+        .sheet(isPresented: $showLockIn, onDismiss: { Task { await lockIn.load() } }) {
+            LockInSheet(model: lockIn)
+        }
         .onAppear { run.resume() }
         .onDisappear {
             run.halt()
@@ -648,7 +654,15 @@ struct PowerHourView: View {
         }
         .onChange(of: scenePhase) { _, p in run.phase(p) }
         // the clock is running: don't let the screen lock while Ethan reads the opener between calls
-        .onChange(of: run.stage) { _, s in UIApplication.shared.isIdleTimerDisabled = s == .live }
+        .onChange(of: run.stage) { _, s in
+            UIApplication.shared.isIdleTimerDisabled = s == .live
+            if s == .done {                                // the calls just logged may have opened the Lock-In
+                Task {
+                    try? await Task.sleep(for: .seconds(2))
+                    await lockIn.load()
+                }
+            }
+        }
     }
 
     private var closeButton: some View {
@@ -687,6 +701,8 @@ struct PowerHourView: View {
                 }
                 .padding(16)
                 .holoGlass(22, tint: .holoViolet)
+
+                LockInCard(model: lockIn) { showLockIn = true }
 
                 durationPicker
                 queueStatus
@@ -994,6 +1010,11 @@ struct PowerHourView: View {
                         .tint(run.todayTotal >= PowerHourRules.goal ? Color.holoMagenta : Color.orbitGood)
                     if run.best > 0 {
                         Text("Personal best: \(run.best) XP").font(.caption).foregroundStyle(Color.holoLilac)
+                    }
+                    if let s = lockIn.status, s.deal.on {          // #21: what today's calls did to the Lock-In
+                        Label(s.say, systemImage: s.locked ? "lock.fill" : "lock.open.fill")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(s.locked ? Color.orbitWarm : Color.orbitGood)
                     }
                 }
                 .padding(14)

@@ -204,6 +204,23 @@ final class OrbitCrawlTests: XCTestCase {
         app.terminate()
     }
 
+    func test08LockIn() {
+        pairIfNeeded(launch())
+        let app = launch(route: "lockin")
+        let card = app.buttons["lockin.card"].firstMatch
+        if card.waitForExistence(timeout: 6) && card.isHittable {
+            card.tap()
+            sleep(2)
+            shot(app, "lockin-sheet")
+            XCTAssertTrue(app.buttons["lockin.save"].firstMatch.waitForExistence(timeout: 4), "No Save on the Lock-In sheet")
+            print("CRAWL lockin")
+        } else {
+            XCTFail("No Lock-In card on Power Hour")
+        }
+        alive(app, after: "lockin")
+        app.terminate()
+    }
+
     /// The tab bar, then every hittable button on Home, one tap each from a fresh launch.
     func test04Buttons() {
         pairIfNeeded(launch())

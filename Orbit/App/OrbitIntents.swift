@@ -89,7 +89,7 @@ final class OrbitRouter: ObservableObject {
             let town = queryValue(url, "town")
             return town.isEmpty ? .here : .scout(town)
         case "here": return .here
-        case "powerhour": return .powerHour
+        case "powerhour", "lockin": return .powerHour       // #21: the Lock-In card is on Power Hour's start screen
         case "walkin": return .walkIn
         case "money": return .money
         case "crew": return .crew
