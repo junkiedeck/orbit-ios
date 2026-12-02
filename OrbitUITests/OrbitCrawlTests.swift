@@ -11,7 +11,7 @@ final class OrbitCrawlTests: XCTestCase {
     static let routes = ["here", "powerhour", "walkin", "money", "crew", "brainlab", "pipeline", "rose", "timelapse",
                          "vision", "core", "palette", "capture", "missions", "copilot", "briefing", "radio",
                          "live", "deck", "whisper", "wingman", "talk", "halo", "spar", "studio", "hunt", "shield", "eye", "bio", "looks", "ghost",
-                         "genesis"]
+                         "genesis", "town"]
     static let tools = ["spatial", "measure", "objects", "text", "lookup", "lift", "docs", "brand", "filters",
                         "body", "air", "translate", "insight", "count"]
 
@@ -316,6 +316,22 @@ final class OrbitCrawlTests: XCTestCase {
         shot(app, "genesis-tool")
         print("CRAWL genesis tool")
         alive(app, after: "genesis tool")
+        app.terminate()
+    }
+
+    /// ORBIT 3.0 #23 Roseburg in a Box: the screen opens and says it's simulated, even with the PC offline.
+    func test15Town() {
+        pairIfNeeded(launch())
+        let app = launch(route: "town")
+        let badge = app.staticTexts["town.simulated"].firstMatch
+        XCTAssertTrue(badge.waitForExistence(timeout: 8), "No Simulated badge")
+        XCTAssertTrue(app.staticTexts["town.status"].firstMatch.exists, "No line saying how far to trust it")
+        XCTAssertTrue(app.textFields["town.line"].firstMatch.exists || app.textViews["town.line"].firstMatch.exists,
+                      "No box for the line or price")
+        sleep(1)
+        shot(app, "town")
+        print("CRAWL town")
+        alive(app, after: "town")
         app.terminate()
     }
 

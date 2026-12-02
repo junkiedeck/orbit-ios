@@ -23,6 +23,7 @@ enum OrbitRoute: Equatable {
     case ghost                                     // ORBIT 3.0 #15 Ghost Hands: Rose drives the phone while you watch
     case genesis                                   // ORBIT 3.0 #22 Genesis: Rose makes a tool from a sentence
     case genesisTool(String)                       // ... and one of those tools, open
+    case town                                      // ORBIT 3.0 #23 Roseburg in a Box: test a pitch on a simulated town
     /// One Lens tool, opened directly: orbit://spatial, orbit://measure, orbit://tool?name=docs
     case lensTool(LensTool)
 }
@@ -65,6 +66,7 @@ extension OrbitRoute: Identifiable {
         case .ghost: return "ghost"
         case .genesis: return "genesis"
         case .genesisTool(let id): return "genesis:" + id
+        case .town: return "town"
         case .lensTool(let t): return "tool:" + t.rawValue
         }
     }
@@ -137,6 +139,7 @@ final class OrbitRouter: ObservableObject {
         case "genesis", "maketool", "mytools":                                   // ORBIT 3.0 #22: ?id= opens one tool
             let id = queryValue(url, "id").lowercased()
             return id.isEmpty ? .genesis : .genesisTool(id)
+        case "town", "simtown", "roseburg", "pitchtest": return .town           // ORBIT 3.0 #23
         case "find", "findanything", "where", "whereis": return .lensTool(.spatial)  // #4: Find lives in Spatial
         case "roomos", "room", "holotable", "hologram": return .lensTool(.spatial)   // #28, #11, #12: Place in Spatial
         case "tool":
