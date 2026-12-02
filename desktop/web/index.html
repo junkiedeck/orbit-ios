@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>ORBIT Desk</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='10' fill='%23070a10'/%3E%3Ccircle cx='16' cy='16' r='14' fill='none' stroke='%2359D9FF' stroke-width='1.6'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports": {"three": "./vendor/three.module.js"}}</script>
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<div class="app" id="app">
+
+  <!-- ============================== top bar (drag handle for the frameless window) -->
+  <header class="topbar" id="topbar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5.2" class="bm-orb"/><circle cx="12" cy="12" r="10" class="bm-ring"/><circle cx="19.66" cy="5.57" r="1.5" class="bm-sat"/></svg>
+      <span class="wordmark">ORBIT</span>
+      <span class="micro brand-sub">Desk</span>
+    </div>
+    <div class="crumb micro" id="crumb">Core</div>
+    <div class="top-right">
+      <div class="status" id="status" title="Rose's portal on this PC">
+        <span class="sdot" id="sdot"></span><span class="micro">Rose</span><span class="micro sval" id="sval">Connecting</span>
+      </div>
+      <div class="clock" aria-label="Clock"><span class="clock-t mono" id="clock-t">–</span><span class="micro" id="clock-d">–</span></div>
+      <button class="askbtn" id="askbtn" type="button" title="Ask Rose (Ctrl+K or Ctrl+Space)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+        <span>Ask Rose</span><kbd>Ctrl</kbd><kbd>K</kbd>
+      </button>
+      <button class="iconbtn" id="mute" type="button" title="Sound on (click to mute)" aria-pressed="false">
+        <svg class="snd-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/></svg>
+        <svg class="snd-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>
+      </button>
+      <div class="winctl" id="winctl" hidden>
+        <button type="button" data-win="min" title="Minimize"><svg viewBox="0 0 24 24"><path d="M6 12.5h12"/></svg></button>
+        <button type="button" data-win="max" title="Maximize"><svg viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="1"/></svg></button>
+        <button type="button" data-win="close" class="close" title="Close (Ctrl+W)"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ============================== left rail -->
+  <nav class="rail" id="rail" aria-label="Views">
+    <button type="button" data-view="core"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="7" stroke-dasharray="1.6 2.2"/><ellipse cx="12" cy="12" rx="10.2" ry="3.8" transform="rotate(-24 12 12)"/></svg><span>Core</span></button>
+    <button type="button" data-view="missions"><svg viewBox="0 0 24 24"><circle cx="4.5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19.5" cy="12" r="2"/><path d="M6.5 12h3.5M14 12h3.5M4.5 6.5h15M4.5 17.5h9"/></svg><span>Missions</span></button>
+    <button type="button" data-view="map"><svg viewBox="0 0 24 24"><circle cx="6" cy="7" r="2"/><circle cx="18" cy="6" r="2"/><circle cx="12.5" cy="17.5" r="2.4"/><circle cx="19" cy="15" r="1.3"/><path d="M7.1 8.8l4.1 6.7M16.9 7.7l-3.5 7.6M8 6.8l8-.6M14.7 16.7l3.2-1.2"/></svg><span>Map</span></button>
+    <button type="button" data-view="vision"><svg viewBox="0 0 24 24"><path d="M2.5 12s3.6-6.5 9.5-6.5S21.5 12 21.5 12s-3.6 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg><span>Vision</span></button>
+    <button type="button" data-view="earth"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z"/></svg><span>Earth</span></button>
+    <button type="button" data-view="briefing"><svg viewBox="0 0 24 24"><path d="M6 3h8.5L19 7.5V21H6z"/><path d="M14 3v5h5M9 12h7M9 15h7M9 18h4"/></svg><span>Briefing</span></button>
+    <button type="button" data-view="decisions"><svg viewBox="0 0 24 24"><path d="M12 21v-7.5M12 13.5L6.5 8M12 13.5L17.5 8"/><circle cx="6" cy="6.3" r="2"/><circle cx="18" cy="6.3" r="2"/></svg><span>Decisions</span></button>
+    <button type="button" data-view="memory"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7.5" ry="2.7"/><path d="M4.5 6v12c0 1.5 3.4 2.7 7.5 2.7s7.5-1.2 7.5-2.7V6M4.5 12c0 1.5 3.4 2.7 7.5 2.7s7.5-1.2 7.5-2.7"/></svg><span>Memory</span></button>
+    <div class="rail-foot micro" id="rail-foot">v1.0</div>
+  </nav>
+
+  <main class="stage" id="stage">
+
+    <!-- ============================== CORE -->
+    <section class="view view-core" id="v-core" data-view="core">
+      <canvas class="gl" id="core-gl"></canvas>
+      <div class="glmsg micro" id="core-glmsg" hidden></div>
+      <div class="core-left">
+        <div class="micro" id="core-day">–</div>
+        <h1 class="core-date" id="core-date">–</h1>
+        <div class="core-block">
+          <div class="micro label">Today's objective <span class="src" id="core-brief-src"></span></div>
+          <p class="objective" id="core-objective">–</p>
+        </div>
+        <div class="core-block">
+          <div class="micro label">Priorities</div>
+          <ol class="prio" id="core-prio">
+            <li><span class="n mono">01</span><span class="t">–</span></li>
+            <li><span class="n mono">02</span><span class="t">–</span></li>
+            <li><span class="n mono">03</span><span class="t">–</span></li>
+          </ol>
+        </div>
+        <div class="core-err micro" id="core-brief-err" hidden></div>
+      </div>
+
+      <div class="core-center">
+        <div class="core-state micro" id="core-state">Idle</div>
+      </div>
+
+      <div class="core-right">
+        <div class="glass mcard" id="core-mission">
+          <div class="ring-wrap">
+            <svg class="pring" viewBox="0 0 80 80" aria-hidden="true">
+              <circle cx="40" cy="40" r="34" class="pr-track"/>
+              <circle cx="40" cy="40" r="34" class="pr-fill" id="core-pr-fill" stroke-dasharray="0 214"/>
+            </svg>
+            <div class="pring-num mono" id="core-pr-num">–</div>
+          </div>
+          <div class="mcard-body">
+            <div class="micro label">Active mission</div>
+            <div class="mcard-title" id="core-m-title">–</div>
+            <div class="micro mcard-phase" id="core-m-phase">–</div>
+          </div>
+        </div>
+        <div class="feed">
+          <div class="micro label feed-head"><span>Continuity</span><span class="feed-st" id="feed-st">–</span></div>
+          <div class="feed-list" id="feed-list"></div>
+        </div>
+      </div>
+
+      <div class="core-bottom glass" id="core-reality">
+        <div class="gap-head">
+          <span class="micro label">Reality gap</span>
+          <span class="micro" id="gap-days">–</span>
+        </div>
+        <div class="gap-bar"><div class="gap-fill" id="gap-fill"></div></div>
+        <div class="gap-nums">
+          <span><b class="money" id="gap-actual">–</b> <span class="micro">actual</span></span>
+          <span><span class="micro">of</span> <b class="money" id="gap-target">–</b> <span class="micro">target</span></span>
+          <span><span class="micro">gap</span> <b class="money" id="gap-gap">–</b></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== MISSIONS -->
+    <section class="view view-missions" id="v-missions" data-view="missions">
+      <header class="vhead">
+        <div><div class="micro label">Mission control</div><h2>Missions</h2></div>
+        <div class="micro live" id="m-live"><span class="ldot"></span><span id="m-live-t">–</span></div>
+        <form class="mnew" id="m-form" autocomplete="off">
+          <input id="m-goal" maxlength="2000" placeholder="Give Rose a mission… e.g. find 10 Roseburg trades without a website" aria-label="New mission goal">
+          <button class="btn primary" type="submit">Launch</button>
+        </form>
+      </header>
+      <div class="approvals" id="m-approvals"></div>
+      <div class="mgrid">
+        <aside class="glass mlist">
+          <div class="micro label">Active</div>
+          <div id="m-active"><div class="empty">–</div></div>
+          <div class="micro label mt">Recent</div>
+          <div id="m-recent"><div class="empty">–</div></div>
+        </aside>
+        <article class="glass mdetail" id="m-detail">
+          <div class="empty big">–</div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ============================== MAP -->
+    <section class="view view-map" id="v-map" data-view="map">
+      <canvas class="gl" id="map-gl"></canvas>
+      <div class="glmsg micro" id="map-glmsg" hidden></div>
+      <div class="map-hud">
+        <div class="micro label">Knowledge map</div>
+        <h2>Map</h2>
+        <div class="micro" id="map-stats">– nodes · – links</div>
+        <div class="legend" id="map-legend"></div>
+        <div class="vmsg" id="map-msg" hidden></div>
+      </div>
+      <div class="hovertag" id="map-hover" hidden></div>
+      <aside class="glass side" id="map-side" hidden></aside>
+    </section>
+
+    <!-- ============================== VISION -->
+    <section class="view view-vision" id="v-vision" data-view="vision">
+      <header class="vhead">
+        <div><div class="micro label">From the iPhone</div><h2>Vision</h2></div>
+        <div class="micro" id="vis-count">– scans</div>
+        <button class="btn ghost" type="button" id="vis-refresh">Refresh</button>
+      </header>
+      <div class="vmsg" id="vis-msg" hidden></div>
+      <div class="vgrid" id="vis-grid"></div>
+    </section>
+
+    <!-- ============================== EARTH -->
+    <section class="view view-earth" id="v-earth" data-view="earth">
+      <canvas class="gl" id="earth-gl"></canvas>
+      <div class="glmsg micro" id="earth-glmsg" hidden></div>
+      <div class="earth-hud">
+        <div class="micro label">Home beacon</div>
+        <h2>Earth</h2>
+        <div class="mono coords">43.2165° N · 123.3417° W</div>
+        <div class="micro">Roseburg, Oregon</div>
+      </div>
+      <div class="beacon-tag micro" id="beacon-tag" hidden>Home · Roseburg</div>
+      <aside class="glass earth-side" id="earth-side">
+        <div class="micro label">Pipeline</div>
+        <div class="big-num" id="earth-total">–</div>
+        <div class="micro">leads in the tracker</div>
+        <div class="stages" id="earth-stages"></div>
+        <p class="note" id="earth-note">–</p>
+      </aside>
+    </section>
+
+    <!-- ============================== BRIEFING -->
+    <section class="view view-briefing" id="v-briefing" data-view="briefing">
+      <div class="brief">
+        <header class="brief-head">
+          <div>
+            <div class="micro label">ORBIT // Daily briefing</div>
+            <h1 id="b-date">–</h1>
+            <div class="micro brief-meta"><span id="b-gen">–</span><span class="chip" id="b-cache" hidden></span></div>
+          </div>
+          <button class="btn ghost" type="button" id="b-refresh" title="Ask Rose to write a fresh briefing">Refresh</button>
+        </header>
+        <div class="vmsg" id="b-msg" hidden></div>
+        <div class="brief-grid">
+          <article class="brief-report">
+            <section class="bsec"><div class="bnum mono">01</div><div><div class="micro label">Primary objective</div><p class="bobj" id="b-objective">–</p></div></section>
+            <section class="bsec"><div class="bnum mono">02</div><div><div class="micro label crit">Critical</div><p id="b-critical">–</p></div></section>
+            <section class="bsec"><div class="bnum mono">03</div><div><div class="micro label opp">Opportunity</div><p id="b-opportunity">–</p></div></section>
+            <section class="bsec"><div class="bnum mono">04</div><div><div class="micro label warn">Strategic warning</div><p id="b-warning">–</p></div></section>
+            <section class="bprio"><div class="micro label">Priorities</div><ol id="b-prio"><li>–</li></ol></section>
+          </article>
+          <aside class="glass reality">
+            <div class="reality-head"><span class="micro label">Reality engine</span><span class="micro">Python math · no model numbers</span></div>
+            <div class="rgrid" id="b-reality"></div>
+            <div class="micro label mt">Basis</div>
+            <ul class="basis" id="b-basis"><li>–</li></ul>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== DECISIONS -->
+    <section class="view view-decisions" id="v-decisions" data-view="decisions">
+      <header class="vhead">
+        <div><div class="micro label">Black box</div><h2>Decisions</h2></div>
+        <div class="micro" id="d-count">–</div>
+      </header>
+      <div class="vmsg" id="d-msg" hidden></div>
+      <div class="dgrid">
+        <div class="dlist" id="d-list"></div>
+        <form class="glass dform" id="d-form" autocomplete="off">
+          <div class="micro label">Record a decision</div>
+          <label>Decision<input name="decision" required maxlength="300" placeholder="What did you decide?"></label>
+          <label>Reasoning<textarea name="reasoning" rows="3" placeholder="Why"></textarea></label>
+          <label>Assumptions <span class="hint">one per line</span><textarea name="assumptions" rows="3"></textarea></label>
+          <label>Expected outcome<input name="expected" placeholder="What should happen if you're right"></label>
+          <div class="row2">
+            <label>Confidence
+              <span class="seg" id="d-conf"><button type="button" data-v="low">Low</button><button type="button" data-v="medium" class="on">Medium</button><button type="button" data-v="high">High</button></span>
+            </label>
+            <label>Review on<input name="review_on" type="date"></label>
+          </div>
+          <label>Alternatives considered <span class="hint">one per line</span><textarea name="alternatives" rows="2"></textarea></label>
+          <div class="formrow"><span class="micro ferr" id="d-ferr"></span><button class="btn primary" type="submit">Save decision</button></div>
+        </form>
+      </div>
+    </section>
+
+    <!-- ============================== MEMORY -->
+    <section class="view view-memory" id="v-memory" data-view="memory">
+      <header class="vhead">
+        <div><div class="micro label">What Rose remembers</div><h2>Memory</h2></div>
+        <div class="micro" id="mem-total">– memories</div>
+      </header>
+      <div class="memtools">
+        <div class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input id="mem-q" placeholder="Search memory…" autocomplete="off" aria-label="Search memory"></div>
+        <div class="chips" id="mem-kinds"></div>
+      </div>
+      <div class="vmsg" id="mem-msg" hidden></div>
+      <div class="memgrid">
+        <div class="memlist" id="mem-list"></div>
+        <form class="glass memadd" id="mem-add" autocomplete="off">
+          <div class="micro label">Teach Rose something</div>
+          <textarea id="mem-text" rows="4" maxlength="2000" placeholder="A fact, preference or lesson worth keeping. Never a password."></textarea>
+          <label>Kind<input id="mem-kind" list="mem-kind-list" placeholder="fact" maxlength="40"></label>
+          <datalist id="mem-kind-list"></datalist>
+          <div class="formrow"><span class="micro ferr" id="mem-ferr"></span><button class="btn primary" type="submit">Remember</button></div>
+        </form>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- ============================== command palette -->
+<div class="pal-wrap" id="palette" hidden>
+  <div class="palette glass" role="dialog" aria-modal="true" aria-label="Ask Rose">
+    <form class="pal-in" id="pal-form" autocomplete="off">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8.5"/></svg>
+      <input id="pal-q" spellcheck="false" maxlength="4000" placeholder="Ask Rose anything, or start with “mission:” to launch one" aria-label="Ask Rose">
+      <kbd>Enter</kbd>
+    </form>
+    <div class="pal-ctl">
+      <div class="chips" id="pal-modes" role="radiogroup" aria-label="Mode">
+        <button type="button" data-mode="auto" class="on">Auto</button><button type="button" data-mode="executive">Executive</button><button type="button" data-mode="engineer">Engineer</button><button type="button" data-mode="learn">Learn</button><button type="button" data-mode="mission">Mission</button>
+      </div>
+      <div class="ctx">
+        <span class="micro">Context</span>
+        <div class="ctx-track">
+          <input type="range" id="pal-ctx" min="0" max="3" step="1" value="1" aria-label="Context">
+          <div class="ctx-labels micro"><span>Chat</span><span>Project</span><span>Memory</span><span>Full</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="pal-body" id="pal-body"></div>
+    <footer class="pal-foot micro"><span><kbd>Enter</kbd> ask</span><span><kbd>Esc</kbd> close</span><span>“mission: …” launches a mission</span><span id="pal-hist-n"></span></footer>
+  </div>
+</div>
+
+<!-- ============================== overlays -->
+<div class="show-wrap" id="show" hidden><div class="show glass" id="show-card"></div></div>
+<div class="modal-wrap" id="confirm" hidden>
+  <div class="modal glass" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="micro label" id="confirm-kicker">Please confirm</div>
+    <h3 id="confirm-title">–</h3>
+    <p id="confirm-text"></p>
+    <div class="formrow"><button class="btn ghost" type="button" id="confirm-no">Cancel</button><button class="btn danger" type="button" id="confirm-yes">Confirm</button></div>
+  </div>
+</div>
+<div class="banner" id="banner" hidden role="status"><span class="bdot"></span><span id="banner-text"></span><button class="btn small" type="button" id="banner-retry">Retry</button></div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<div class="demo-mark" id="demo-mark" hidden>Demo data · sample values, not live</div>
+<div class="edges" id="edges" hidden><i data-e="n"></i><i data-e="s"></i><i data-e="e"></i><i data-e="w"></i><i data-e="ne"></i><i data-e="nw"></i><i data-e="se"></i><i data-e="sw"></i></div>
+<div class="bootfail" id="bootfail" hidden></div>
+<script>
+  // If app.js never starts (a module served with a non-JavaScript Content-Type is refused), say so instead of
+  // leaving a screen of dashes.
+  setTimeout(function () {
+    if (window.ORBIT_READY) return;
+    var b = document.getElementById('bootfail');
+    b.hidden = false;
+    b.textContent = "ORBIT's script didn't start. The portal has to serve /orbit/app.js and /orbit/vendor/*.js with a JavaScript Content-Type (module scripts are refused otherwise).";
+  }, 5000);
+</script>
+</body>
+</html>

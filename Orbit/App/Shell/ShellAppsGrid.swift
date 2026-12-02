@@ -1,0 +1,113 @@
+import SwiftUI
+import UIKit
+
+// MARK: - MORE (ORBIT 2.0): every other feature as a glass tile. Tapping one asks ShellRoot to open it: the grid
+// closes and the screen opens full screen from the root, so a Live Activity or Siri link can never stack a second
+// cover on top of it (and a running Power Hour is never thrown away).
+
+struct ShellApp: Identifiable {
+    let id: String
+    let title: String
+    let icon: String
+    let screen: ShellScreen
+}
+
+struct ShellAppsGrid: View {
+    let show: (ShellScreen) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("orbitShowExtras") private var showExtras = false
+
+    static let apps: [ShellApp] = [
+        ShellApp(id: "powerhour", title: "Power Hour", icon: "bolt", screen: .powerHour),
+        ShellApp(id: "walkin", title: "Walk-in", icon: "figure.walk", screen: .walkIn),
+        ShellApp(id: "money", title: "Money", icon: "dollarsign.circle", screen: .money),
+        ShellApp(id: "crew", title: "Crew", icon: "person.3", screen: .crew),
+        ShellApp(id: "radio", title: "Radio Rose", icon: "radio", screen: .radio),
+        ShellApp(id: "pipeline", title: "Pipeline", icon: "chart.bar.xaxis", screen: .pipeline),
+        ShellApp(id: "capture", title: "Capture", icon: "tray.and.arrow.down", screen: .capture),
+        ShellApp(id: "decisions", title: "Decisions", icon: "checkmark.seal", screen: .decisions),
+        ShellApp(id: "briefing", title: "Briefing", icon: "sun.horizon", screen: .briefing),
+        ShellApp(id: "copilot", title: "Co-Pilot", icon: "headphones", screen: .copilot),
+        ShellApp(id: "deals", title: "Deals", icon: "house", screen: .deals),
+        ShellApp(id: "core", title: "Core", icon: "circle.hexagongrid", screen: .core),
+    ]
+
+    /// ORBIT 3.0: the side projects, folded away under the money tools (still one tap open).
+    static let extras: [ShellApp] = [
+        ShellApp(id: "brainlab", title: "Brain Lab", icon: "function", screen: .brainLab),
+        ShellApp(id: "timelapse", title: "Timelapse", icon: "clock.arrow.circlepath", screen: .timelapse),
+        ShellApp(id: "markets", title: "Markets", icon: "chart.line.uptrend.xyaxis", screen: .markets),
+    ]
+
+    private static let columns: [GridItem] = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12),
+                                       GridItem(.flexible(), spacing: 12)]
+
+    var body: some View {
+        ZStack {
+            ChromeStill(name: "home_bg")
+                .ignoresSafeArea()
+            Color.black.opacity(0.55)
+                .ignoresSafeArea()
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 18) {
+                    header
+                    LazyVGrid(columns: ShellAppsGrid.columns, spacing: 12) {
+                        ForEach(ShellAppsGrid.apps) { a in
+                            ChromeTile(icon: a.icon, label: a.title, radius: 22, height: 96, iconSize: 26) {
+                                show(a.screen)
+                            }
+                        }
+                    }
+                    extrasToggle
+                    if showExtras {
+                        LazyVGrid(columns: ShellAppsGrid.columns, spacing: 12) {
+                            ForEach(ShellAppsGrid.extras) { a in
+                                ChromeTile(icon: a.icon, label: a.title, radius: 22, height: 80, iconSize: 22) {
+                                    show(a.screen)
+                                }
+                            }
+                        }
+                        .transition(.opacity)
+                    }
+                }
+                .padding(16)
+            }
+        }
+        .presentationBackground(Color.black)
+        .preferredColorScheme(.dark)
+    }
+
+    private var extrasToggle: some View {
+        let label: String = showExtras ? "Hide the extras" : "Show the extras: Brain Lab, Timelapse, Markets"
+        return Button {
+            Haptics.select()
+            withAnimation(.easeOut(duration: 0.25)) { showExtras.toggle() }
+        } label: {
+            HStack(spacing: 8) {
+                ChromeCaps("Extras")
+                Image(systemName: showExtras ? "chevron.up" : "chevron.down")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Color.chromeText2)
+                Spacer()
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    private var header: some View {
+        HStack(alignment: .center) {
+            VStack(alignment: .leading, spacing: 4) {
+                ChromeCaps("ORBIT")
+                Text("More")
+                    .font(.system(size: 30, weight: .light))
+                    .foregroundStyle(Color.chromeText)
+            }
+            Spacer()
+            ChromeCircleButton(icon: "xmark", label: "Close") { dismiss() }
+        }
+        .padding(.top, 6)
+    }
+}

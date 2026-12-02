@@ -1,0 +1,46 @@
+name: Build ORBIT IPA
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['tools/**', 'desktop/**', 'docs/**', '**.md']
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select the newest Xcode (Liquid Glass needs the iOS 26+ SDK)
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          X=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
+          if [ -n "$X" ]; then sudo xcode-select -s "$X"; fi
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+      - name: Spatial core tests (pure Swift; gestures, filters, camera math, world model)
+        run: |
+          set -o pipefail
+          swift test 2>&1 | tail -n 60
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        run: xcodegen generate
+      - name: Build (unsigned; the PC signs it with Ethan's Apple ID)
+        run: |
+          set -o pipefail
+          xcodebuild -project Orbit.xcodeproj -scheme Orbit -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} build > build.log 2>&1 \
+            || { grep -E "error:" -A3 build.log | head -80; exit 1; }
+          tail -n 30 build.log
+      - name: Package IPA
+        run: |
+          mkdir -p out/Payload
+          cp -R build/Build/Products/Release-iphoneos/Orbit.app out/Payload/
+          cd out && zip -qry Orbit.ipa Payload && ls -la Orbit.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orbit-ipa
+          path: out/Orbit.ipa
+          retention-days: 30

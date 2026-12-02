@@ -1,0 +1,66 @@
+name: Simulator crawl (iPhone 16e)
+# Manual only: each run uses ~15 macOS minutes (billed 10x on a private repo). Start it with
+#   gh workflow run sim.yml --ref <branch>
+on:
+  workflow_dispatch:
+jobs:
+  sim:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select the newest Xcode
+        run: |
+          X=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
+          if [ -n "$X" ]; then sudo xcode-select -s "$X"; fi
+          xcodebuild -version
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        run: xcodegen generate
+      - name: Boot the iPhone 16e simulator
+        run: |
+          UDID=$(python3 .github/scripts/pick_sim.py "iPhone 16e" "iPhone 16" "iPhone 15")
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+      - name: Build for testing
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project Orbit.xcodeproj -scheme Orbit -configuration Debug \
+            -destination "id=$UDID" -derivedDataPath build \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO > build.log 2>&1 \
+            || { grep -E "error:" -A3 build.log | head -80; exit 1; }
+          tail -n 5 build.log
+      - name: Grant permissions (no prompts mid-crawl)
+        run: |
+          APP=$(find build/Build/Products -maxdepth 2 -name Orbit.app -path "*simulator*" | head -1)
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl privacy "$UDID" grant all com.umpquawebworks.orbit || true
+      - name: Crawl
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building -project Orbit.xcodeproj -scheme Orbit \
+            -destination "id=$UDID" -derivedDataPath build -resultBundlePath out/ui.xcresult \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO 2>&1 | tee test.log \
+            | grep -E "CRAWL|error:|Test Case .*(passed|failed)|Executed" | head -400
+      - name: Collect screenshots, crash logs, app log
+        if: always()
+        run: |
+          mkdir -p out/shots out/crashes
+          xcrun xcresulttool export attachments --path out/ui.xcresult --output-path out/shots || true
+          cp ~/Library/Logs/DiagnosticReports/Orbit* out/crashes/ 2>/dev/null || true
+          xcrun simctl spawn "$UDID" log show --last 30m --style compact \
+            --predicate 'process == "Orbit"' > out/orbit-sim.log 2>/dev/null || true
+          cp test.log out/ 2>/dev/null || true
+          ls -la out/shots | head -80
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sim-crawl
+          path: |
+            out/shots
+            out/crashes
+            out/orbit-sim.log
+            out/test.log
+          retention-days: 14

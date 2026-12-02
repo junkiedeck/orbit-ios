@@ -1,0 +1,6 @@
+{
+ "three.module.js": "three 0.186.1 (r186), copied from biz/_tools/designlib/vendor/three-r186",
+ "three.core.js": "three 0.186.1 (r186), copied from biz/_tools/designlib/vendor/three-r186 (three.module.js imports it)",
+ "OrbitControls.js": "three r169 addon, copied from biz/_tools/workforce/vendor (the r186 folder has no addons); it only uses Controls, MOUSE, TOUCH and math classes that r186 still exports",
+ "../assets/fonts/cascadia-mono-latin-wght-normal.woff2": "@fontsource-variable/cascadia-mono 5.3.0 (npm, OFL-1.1, sha512 checked), Latin subset; Cascadia Mono is not installed system-wide on this PC"
+}

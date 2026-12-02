@@ -1,0 +1,24 @@
+downloads/
+tools/state.json
+*.xcodeproj/
+build/
+__pycache__/
+tools/*.log
+tools/pair-qr.png
+canary-errors.txt
+
+# Blender render output (frames, test stills); the app's encoded media lives in Orbit/Resources/Media
+art/out/
+
+# Swift package build output (Spatial core tests)
+.build/
+.swiftpm/
+
+tools/reference/runs/
+
+tools/reference/recordings/
+# Kept off the public repo (2026-12-01): bug reports + crash logs from the phone, this phone's id, and docs/
+# (plans, ideas and business docs: a separate PRIVATE repo, junkiedeck/orbit-docs, nested here)
+bugs/
+tools/device.json
+docs/

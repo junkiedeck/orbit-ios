@@ -1,0 +1,147 @@
+import XCTest
+
+// ORBIT SIM CRAWL. Runs on the iPhone 16e simulator in CI (.github/workflows/sim.yml), with no phone attached.
+// 1. Pairs with a fake PC (an unreachable .invalid host), the same as a phone whose PC is offline.
+// 2. Opens every orbit:// route and every Lens tool directly (the `-orbitRoute` launch argument), screenshots it,
+//    and fails if the app stops running.
+// 3. Taps every reachable button on the main screens one level deep, relaunching between taps.
+// The simulator has no camera, ARKit or Neural Engine parity: camera tools are checked for graceful handling only.
+
+final class OrbitCrawlTests: XCTestCase {
+    static let routes = ["here", "powerhour", "walkin", "money", "crew", "brainlab", "pipeline", "rose", "timelapse",
+                         "vision", "core", "palette", "capture", "missions", "copilot", "briefing", "radio"]
+    static let tools = ["spatial", "measure", "objects", "text", "lookup", "lift", "docs", "brand", "filters",
+                        "body", "air", "translate", "insight", "count"]
+
+    override func setUp() {
+        continueAfterFailure = true
+    }
+
+    private func launch(route: String? = nil) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments += ["-orbitUITest", "1"]
+        if let route { app.launchArguments += ["-orbitRoute", route] }
+        app.launch()
+        sleep(5)
+        allowSystemPrompts()
+        return app
+    }
+
+    /// Speech recognition isn't covered by `simctl privacy grant all`: answer iOS's own permission alerts (the phone
+    /// itself already has these granted), so the screens underneath get screenshotted.
+    private func allowSystemPrompts() {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for _ in 0..<3 {
+            let allow = springboard.buttons["Allow"]
+            guard allow.waitForExistence(timeout: 1.5) else { return }
+            allow.tap()
+            sleep(1)
+        }
+    }
+
+    private func shot(_ app: XCUIApplication, _ name: String) {
+        let a = XCTAttachment(screenshot: app.screenshot())
+        a.name = name
+        a.lifetime = .keepAlways
+        add(a)
+    }
+
+    @discardableResult
+    private func alive(_ app: XCUIApplication, after what: String) -> Bool {
+        if app.state == .runningForeground { return true }
+        print("CRAWL CRASH after \(what): state \(app.state.rawValue)")
+        XCTFail("App stopped running after \(what)")
+        return false
+    }
+
+    private func safeName(_ s: String) -> String {
+        let cleaned = s.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) ? Character($0) : "_" }
+        return String(String(cleaned).prefix(32))
+    }
+
+    /// Pairs with a host that can't exist, so every network call fails fast like an offline PC.
+    private func pairIfNeeded(_ app: XCUIApplication) {
+        let field = app.textFields.firstMatch
+        guard app.buttons["Pair"].exists, field.exists else { return }
+        field.tap()
+        field.typeText("orbit://pair?u=https://orbit-uitest.invalid&k=" + String(repeating: "u", count: 40))
+        app.buttons["Pair"].tap()
+        sleep(4)
+        print("CRAWL paired with the fake PC")
+    }
+
+    func test01LaunchAndPair() {
+        let app = launch()
+        shot(app, "00-first-launch")
+        alive(app, after: "launch")
+        pairIfNeeded(app)
+        sleep(4)
+        shot(app, "01-home")
+        alive(app, after: "pairing")
+        app.terminate()
+    }
+
+    func test02Routes() {
+        pairIfNeeded(launch())
+        for r in Self.routes {
+            let app = launch(route: r)
+            sleep(3)
+            shot(app, "route-" + r)
+            print("CRAWL route \(r)")
+            alive(app, after: "route \(r)")
+            app.terminate()
+        }
+    }
+
+    func test03LensTools() {
+        pairIfNeeded(launch())
+        for t in Self.tools {
+            let app = launch(route: t)
+            sleep(4)
+            shot(app, "tool-" + t)
+            print("CRAWL tool \(t)")
+            alive(app, after: "tool \(t)")
+            app.terminate()
+        }
+    }
+
+    /// The tab bar, then every hittable button on Home, one tap each from a fresh launch.
+    func test04Buttons() {
+        pairIfNeeded(launch())
+        var app = launch()
+        let tabs = app.buttons.allElementsBoundByIndex.filter { $0.isHittable && $0.frame.minY > 700 }.map { $0.label }
+        print("CRAWL tab-ish buttons: \(tabs)")
+        for (n, label) in tabs.enumerated() where !label.isEmpty {
+            let b = app.buttons[label].firstMatch
+            guard b.exists, b.isHittable else { continue }
+            b.tap()
+            sleep(3)
+            shot(app, String(format: "tab-%02d-%@", n, safeName(label)))
+            alive(app, after: "tab \(label)")
+        }
+        app.terminate()
+
+        app = launch()
+        let targets: [(Int, String)] = app.buttons.allElementsBoundByIndex.enumerated().compactMap { i, b in
+            guard b.exists, b.isHittable else { return nil }
+            return (i, b.label.isEmpty ? "button\(i)" : b.label)
+        }
+        print("CRAWL home: \(targets.count) buttons: \(targets.map { $0.1 })")
+        for (n, target) in targets.prefix(24).enumerated() {
+            app.terminate()
+            app = launch()
+            let b = app.buttons.element(boundBy: target.0)
+            guard b.exists, b.isHittable, b.label == target.1 || target.1.hasPrefix("button") else {
+                print("CRAWL skip \(target.1) (moved)")
+                continue
+            }
+            b.tap()
+            sleep(3)
+            let name = String(format: "home-%02d-%@", n, safeName(target.1))
+            shot(app, name)
+            print("CRAWL tapped \(name)")
+            alive(app, after: "tapping '\(target.1)' on Home")
+        }
+        app.terminate()
+    }
+}
