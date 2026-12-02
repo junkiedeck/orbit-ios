@@ -13,6 +13,7 @@ struct SpatialTool: View {
     @StateObject private var rig = SpatialRig()
     @State private var hudOpen = true
     @State private var showSpaces = false
+    @State private var showFind = false
 
     var body: some View {
         ZStack {
@@ -21,6 +22,11 @@ struct SpatialTool: View {
             if SpatialRig.supported {
                 SpatialStage(rig: rig)
                     .ignoresSafeArea()
+                if let a = rig.findArrow, let t = rig.findTarget {
+                    SpatialFindPointerView(pointer: a, name: t.name)
+                        .ignoresSafeArea()
+                        .allowsHitTesting(false)
+                }
             } else {
                 LensChromeStatus(icon: "move.3d", title: "AR unavailable",
                                  message: "Spatial needs ARKit world tracking, which this device doesn't support.",
@@ -48,6 +54,19 @@ struct SpatialTool: View {
                             ChromeChip(text: "\(name) · \(r.lowercased())",
                                        dot: r == "Recognised" ? .chromeOnline : .chromeWarm)
                         }
+                        ChromeCircleButton(icon: "magnifyingglass", label: "Find", size: 42, dot: rig.findOn) {
+                            showFind = true
+                        }
+                        if let t = rig.findTarget {
+                            Button {
+                                Haptics.tap()
+                                rig.showFound(nil)
+                            } label: {
+                                ChromeChip(text: "Finding \(t.name.lowercased()) · done", dot: .chromeOnline)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Stop finding \(t.name)")
+                        }
                     }
                 }
                 .padding(.horizontal, 12)
@@ -61,6 +80,9 @@ struct SpatialTool: View {
         .lensToolToast($rig.toast)
         .sheet(isPresented: $showSpaces) {
             SpatialSpacesSheet(rig: rig)
+        }
+        .sheet(isPresented: $showFind) {
+            SpatialFindSheet(rig: rig)
         }
         .preferredColorScheme(.dark)
         .onAppear { rig.resume() }

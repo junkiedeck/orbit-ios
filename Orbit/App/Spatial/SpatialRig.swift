@@ -169,6 +169,17 @@ final class SpatialRig: NSObject, ObservableObject {
     private var lastRecord: Double = 0
     private var recordTick = 0
 
+    // Find Anything (ORBIT 3.0 #4): the Space it's in, whether its coordinates hold, and the way to a found thing
+    @Published private(set) var spaceID: UUID? = nil
+    @Published private(set) var findOn = false
+    @Published private(set) var findNote: String? = nil
+    @Published private(set) var findTarget: SpatialFindTarget? = nil
+    @Published private(set) var findArrow: FindMath.Pointer? = nil
+    var findAnchored = false
+    var findBusy = false
+    var lastFindStart: Double = 0
+    let findNode = SCNNode()
+
     // MARK: lifecycle
 
     func attach(_ v: ARSCNView) {
@@ -184,6 +195,10 @@ final class SpatialRig: NSObject, ObservableObject {
             depthNode.renderingOrder = -2
             depthNode.isHidden = true
             scene.rootNode.addChildNode(depthNode)
+        }
+        if findNode.parent == nil {
+            findNode.isHidden = true
+            scene.rootNode.addChildNode(findNode)
         }
         let tap = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
         let pan = UIPanGestureRecognizer(target: self, action: #selector(panned(_:)))
@@ -220,6 +235,7 @@ final class SpatialRig: NSObject, ObservableObject {
         lastRenderTake = CACurrentMediaTime()
         judge.reset()
         relocText = nil
+        findLost()
         refreshSpaces()
         guard ticker == nil else { return }
         let link = CADisplayLink(target: self, selector: #selector(step(_:)))
@@ -287,6 +303,8 @@ final class SpatialRig: NSObject, ObservableObject {
             recordTick += 1
             recorder.append(record(frame), image: recordTick % 2 == 0 ? frame.capturedImage : nil)
         }
+
+        findStep(frame)
     }
 
     private func record(_ frame: ARFrame) -> SpatialFrameRecord {
@@ -730,6 +748,7 @@ final class SpatialRig: NSObject, ObservableObject {
         if s != stats { stats = s }
         refreshPinLabels(frame)
         refreshLockLabels(frame)
+        refreshFindArrow(frame)
     }
 
     /// Each pin's label shows its distance from the phone (ARKit-tracked), refreshed when it changes by a cm.
@@ -1145,6 +1164,8 @@ extension SpatialRig {
             return
         }
         spaceName = meta.name
+        spaceID = meta.id
+        findAnchored = true                 // saved from this session: its coordinates are this session's
         refreshSpaces()
         let kb: Int = meta.mapBytes / 1024
         say("Saved \(meta.name): \(meta.pins.count) pins, \(meta.featurePoints) landmarks, \(kb) KB, on this phone only.")
@@ -1172,6 +1193,9 @@ extension SpatialRig {
         v.session.run(cfg, options: [.resetTracking, .removeExistingAnchors])
         judge.begin(at: lastARTimestamp)
         spaceName = stored.name
+        spaceID = meta.id
+        findAnchored = false                // until ARKit recognises it
+        showFound(nil)
         say("Looking for \(stored.name)… stand where you saved it and look around slowly.")
         SoundFX.shared.play(.scan, volume: 0.5)
     }
@@ -1179,6 +1203,12 @@ extension SpatialRig {
     func deleteSpace(_ meta: SpatialSpaceMeta) {
         SpatialMapStore.shared.delete(meta.id)
         if spaceName == meta.name, !searchingForSpace { spaceName = nil }
+        if spaceID == meta.id {
+            setFind(false)
+            showFound(nil)
+            spaceID = nil
+            findAnchored = false
+        }
         refreshSpaces()
         SoundFX.shared.play(.click)
     }
@@ -1204,6 +1234,7 @@ extension SpatialRig {
             }
             pinCount = world.pins.count
             relocText = "Recognised"
+            findAnchored = true
             say("Recognised \(spaceName ?? "the space"). \(pinCount) pins are back where you left them.")
             SoundFX.shared.play(.success, volume: 0.6)
             UINotificationFeedbackGenerator().notificationOccurred(.success)
@@ -1224,6 +1255,117 @@ extension SpatialRig {
             }
         @unknown default: return .limited
         }
+    }
+}
+
+// MARK: - Find Anything (ORBIT 3.0 #4): while "Remember things" is on in a Space whose coordinates hold, a small
+// upright photo goes to Rose's PC every 2 seconds; each thing its detector names is placed in the room by raycasting its
+// box's centre from where the camera was, and the PC remembers the place. SpatialFind.swift has the API and the sheet.
+
+extension SpatialRig {
+    /// Saved in this session, or loaded and recognised: positions mean the same thing next visit.
+    var findReady: Bool { spaceID != nil && findAnchored }
+
+    func setFind(_ on: Bool) {
+        guard on != findOn else { return }
+        if on && !findReady {
+            say("Save this space first, or load one and let ORBIT recognise it.")
+            return
+        }
+        findOn = on
+        findNote = on ? "Looking for things every 2 seconds." : nil
+    }
+
+    /// ARKit started over (a new run, or tracking reset after an interruption): the Space's coordinates no longer
+    /// hold until it's loaded and recognised again, so nothing more is placed in it.
+    func findLost() {
+        findAnchored = false
+        if findOn {
+            findOn = false
+            findNote = nil
+            say("Find paused: ARKit started over. Load this space again to keep remembering things.")
+        }
+        if findTarget != nil { showFound(nil) }
+    }
+
+    /// Per frame: one photo in flight at a time, every 2 seconds, only while tracking is good and the phone is cool.
+    func findStep(_ frame: ARFrame) {
+        if findAnchored, case .limited(.initializing) = frame.camera.trackingState { findLost() }
+        guard findOn, findReady, !findBusy, load != .survival, let space = spaceID,
+              frame.timestamp - lastFindStart >= FindMath.interval else { return }
+        guard case .normal = frame.camera.trackingState else { return }
+        findBusy = true
+        lastFindStart = frame.timestamp
+        let cam: PinholeCamera = Self.camera(frame)
+        let pixels: CVPixelBuffer = frame.capturedImage
+        let name: String = spaceName ?? ""
+        // The photo is made off the main thread, and the camera buffer is let go before the network wait.
+        DispatchQueue.global(qos: .utility).async {
+            let jpeg: Data? = SpatialFindPhoto.jpeg(pixels)
+            Task { @MainActor [weak self] in
+                var found: [SpatialFound] = []
+                var failed: Bool = jpeg == nil
+                if let jpeg {
+                    do { found = try await SpatialFindAPI.frame(jpeg) } catch { failed = true }
+                }
+                self?.placeFound(found, failed: failed, camera: cam, space: space, name: name)
+            }
+        }
+    }
+
+    func placeFound(_ found: [SpatialFound], failed: Bool, camera cam: PinholeCamera, space: UUID, name: String) {
+        findBusy = false
+        guard findOn, spaceID == space, findAnchored else { return }
+        if failed {
+            findNote = "Rose's PC didn't answer that one. Still trying."
+            return
+        }
+        var items: [[String: Any]] = []
+        var names: [String] = []
+        for f in found {
+            let px: SIMD2<Float> = FindMath.nativePixel(portrait: f.centre, imageSize: cam.imageSize)
+            let dir: simd_float3 = cam.worldPoint(pixel: px, depth: 1) - cam.position
+            guard simd_length(dir) > 1e-6,
+                  let hit = raycast(origin: cam.position, direction: simd_normalize(dir)) else { continue }
+            let p: simd_float3 = Self.translation(hit.transform)
+            guard p.x.isFinite, p.y.isFinite, p.z.isFinite, simd_distance(p, cam.position) < 8 else { continue }
+            items.append(["id": f.id, "label": f.label, "pos": [Double(p.x), Double(p.y), Double(p.z)], "score": f.score])
+            if !names.contains(f.name) { names.append(f.name) }
+        }
+        guard !items.isEmpty else {
+            findNote = "Looking for things every 2 seconds."
+            return
+        }
+        findNote = "Saw " + names.prefix(4).joined(separator: ", ") + "."
+        let sid: String = space.uuidString
+        let batch: [[String: Any]] = items
+        Task { try? await SpatialFindAPI.seen(space: sid, name: name, items: batch) }
+    }
+
+    /// A pin on the thing, and the arrow on screen; nil clears both.
+    func showFound(_ t: SpatialFindTarget?) {
+        findTarget = t
+        findArrow = nil
+        for c in findNode.childNodes { c.removeFromParentNode() }
+        guard let t else {
+            findNode.isHidden = true
+            return
+        }
+        findNode.addChildNode(SpatialNodes.pin(name: t.name))
+        findNode.simdPosition = t.pos
+        findNode.isHidden = false
+        say("Follow the arrow to the \(t.name.lowercased()).")
+    }
+
+    /// Four times a second with the HUD: where the thing is on screen, or which way to turn.
+    func refreshFindArrow(_ frame: ARFrame) {
+        guard let t = findTarget, let v = view, v.bounds.width > 0 else { return }
+        let p: SCNVector3 = v.projectPoint(SCNVector3(t.pos.x, t.pos.y, t.pos.z))
+        let size = SIMD2<Float>(Float(v.bounds.width), Float(v.bounds.height))
+        let metres: Float = simd_distance(Self.translation(frame.camera.transform), t.pos)
+        let a: FindMath.Pointer? = FindMath.pointer(projected: SIMD3<Float>(p.x, p.y, p.z), viewSize: size, margin: 56,
+                                                    metres: metres)
+        if a != findArrow { findArrow = a }
     }
 }
 

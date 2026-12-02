@@ -162,6 +162,29 @@ final class OrbitCrawlTests: XCTestCase {
         app.terminate()
     }
 
+    /// ORBIT 3.0 #4 Find Anything: Spatial's Find sheet (no ARKit here, so Remember things stays off) and a search.
+    func test06FindAnything() {
+        pairIfNeeded(launch())
+        let app = launch(route: "find")
+        let find = app.buttons["Find"].firstMatch
+        if find.waitForExistence(timeout: 6) && find.isHittable {
+            find.tap()
+            sleep(2)
+            shot(app, "find-sheet")
+            let keys = app.buttons["keys"].firstMatch
+            if keys.waitForExistence(timeout: 3) {
+                keys.tap()
+                sleep(4)
+                shot(app, "find-keys")
+            }
+            print("CRAWL find")
+        } else {
+            XCTFail("No Find button in Spatial")
+        }
+        alive(app, after: "find")
+        app.terminate()
+    }
+
     /// The tab bar, then every hittable button on Home, one tap each from a fresh launch.
     func test04Buttons() {
         pairIfNeeded(launch())
