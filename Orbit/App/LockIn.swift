@@ -46,6 +46,7 @@ struct LockInStatus: Equatable {
     var left = 0
     var locked = false
     var readable = true
+    var sitesOK = true                                   // false until Windows lets Rose's PC change Brave's settings
     var pending: LockInDeal? = nil
     var pendingHours: Double = 0
     var closedToday = 0
@@ -59,6 +60,7 @@ struct LockInStatus: Equatable {
         left = Int(EarsAPI.num(j["left"]))
         locked = EarsAPI.flag(j["locked"])
         readable = j["readable"] == nil || EarsAPI.flag(j["readable"])
+        sitesOK = j["sites_ok"] == nil || EarsAPI.flag(j["sites_ok"])
         if let p = j["pending"] as? [String: Any], let d = p["deal"] as? [String: Any] {
             pending = LockInDeal(d)
             pendingHours = EarsAPI.num(p["hours"])
@@ -229,6 +231,12 @@ struct LockInSheet: View {
                     list(title: "Sites", items: deal.sites, prompt: "e.g. youtube.com", text: $newSite,
                          keyboard: .URL) { gone in deal.sites.removeAll { $0 == gone } } add: { addSite() }
                     Group {                                    // one child, so the stack stays within 10
+                        if model.status?.sitesOK == false && !deal.sites.isEmpty {
+                            Text("Rose's PC can't block sites yet: Windows only lets an admin change Brave's settings, so it needs a one-time OK on the PC. Programs still lock.")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(Color.chromeWarm)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                         if let s = model.status, let p = s.pending {
                             pendingCard(p, hours: s.pendingHours)
                         }
