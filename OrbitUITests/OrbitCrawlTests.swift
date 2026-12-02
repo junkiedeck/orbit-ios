@@ -10,7 +10,7 @@ import XCTest
 final class OrbitCrawlTests: XCTestCase {
     static let routes = ["here", "powerhour", "walkin", "money", "crew", "brainlab", "pipeline", "rose", "timelapse",
                          "vision", "core", "palette", "capture", "missions", "copilot", "briefing", "radio",
-                         "live", "deck", "whisper", "wingman", "talk", "halo", "spar", "studio", "hunt", "shield"]
+                         "live", "deck", "whisper", "wingman", "talk", "halo", "spar", "studio", "hunt", "shield", "eye"]
     static let tools = ["spatial", "measure", "objects", "text", "lookup", "lift", "docs", "brand", "filters",
                         "body", "air", "translate", "insight", "count"]
 
@@ -231,6 +231,19 @@ final class OrbitCrawlTests: XCTestCase {
         shot(app, "shield")
         print("CRAWL shield")
         alive(app, after: "shield")
+        app.terminate()
+    }
+
+    /// ORBIT 3.0 #25 Rose's Eye: the screen opens and says something (the fake PC is offline, so the camera stays off).
+    func test10Eye() {
+        pairIfNeeded(launch())
+        let app = launch(route: "eye")
+        let status = app.staticTexts["eye.status"].firstMatch
+        XCTAssertTrue(status.waitForExistence(timeout: 8), "No Eye status line")
+        sleep(2)
+        shot(app, "eye")
+        print("CRAWL eye")
+        alive(app, after: "eye")
         app.terminate()
     }
 

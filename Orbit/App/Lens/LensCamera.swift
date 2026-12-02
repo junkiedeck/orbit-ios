@@ -50,6 +50,9 @@ final class LensCamera: NSObject, ObservableObject, AVCaptureVideoDataOutputSamp
     weak var previewLayer: AVCaptureVideoPreviewLayer?
     /// The exact zoom factor (main thread).
     private(set) var zoomExact: CGFloat = 1
+    /// Rose's Eye leaves the camera on for hours on a stand: set before start() to keep the preset's format at 10 fps
+    /// instead of 60, so the phone stays cool.
+    var steady = false
 
     private let sessionQueue = DispatchQueue(label: "orbit.lens.session")
     private let videoQueue = DispatchQueue(label: "orbit.lens.video", qos: .userInitiated)
@@ -332,6 +335,19 @@ final class LensCamera: NSObject, ObservableObject, AVCaptureVideoDataOutputSamp
         c.videoRotationAngle = 90
     }
 
+    /// Caps the frame rate at `fps` when the format allows it (a camera left running for hours stays cool).
+    static func slow(_ dev: AVCaptureDevice, fps: Int32) {
+        let rate: Double = Double(fps)
+        let ok: Bool = dev.activeFormat.videoSupportedFrameRateRanges.contains {
+            $0.minFrameRate <= rate && rate <= $0.maxFrameRate
+        }
+        guard ok, (try? dev.lockForConfiguration()) != nil else { return }
+        let d = CMTime(value: 1, timescale: fps)
+        dev.activeVideoMinFrameDuration = d
+        dev.activeVideoMaxFrameDuration = d
+        dev.unlockForConfiguration()
+    }
+
     // MARK: stills
 
     /// A full-quality still (nil when the photo output can't take one right now). `done` runs on main.
@@ -473,7 +489,7 @@ final class LensCamera: NSObject, ObservableObject, AVCaptureVideoDataOutputSamp
         }
         // 60 fps (Ethan: "it needs to run 60 FPS"): the presets stop at 30, so pick a 1080p (or 720p) format that
         // runs at 60 and, among those, the one that takes the biggest stills (4K-class scans)
-        if let f = LensCamera.format60(dev) {
+        if !steady, let f = LensCamera.format60(dev) {
             if session.canSetSessionPreset(.inputPriority) { session.sessionPreset = .inputPriority }
             do {
                 try dev.lockForConfiguration()
@@ -485,6 +501,8 @@ final class LensCamera: NSObject, ObservableObject, AVCaptureVideoDataOutputSamp
             } catch {
                 // keep the preset's 30 fps format
             }
+        } else if steady {
+            LensCamera.slow(dev, fps: 10)
         }
         session.commitConfiguration()
         configured = true

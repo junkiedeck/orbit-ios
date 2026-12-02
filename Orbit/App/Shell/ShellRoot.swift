@@ -42,6 +42,7 @@ enum ShellScreen: Identifiable {
     case studio                           // ORBIT 3.0 phase 3: camera products
     case hunt                             // ORBIT 3.0 phase 4: Hunt
     case shield                           // ORBIT 3.0 #29 Shield
+    case eye                              // ORBIT 3.0 #25 Rose's Eye
     case lensTools                        // the tool picker (sheet)
     case lensTool(LensTool)               // the Lens, opened straight into one tool
     case scout(ScoutTrip)
@@ -81,6 +82,7 @@ enum ShellScreen: Identifiable {
         case .studio: return "studio"
         case .hunt: return "hunt"
         case .shield: return "shield"
+        case .eye: return "eye"
         case .lensTools: return "lenstools"
         case .lensTool(let t): return "lens-" + t.rawValue
         case .scout(let t): return "scout-" + t.id.uuidString
@@ -239,6 +241,7 @@ struct ShellRoot: View {
         case .studio: StudioHubView()
         case .hunt: HuntView()
         case .shield: ShieldView()
+        case .eye: EyeView()
         case .lensTools: ShellLensTools(show: show)
         case .lensTool(let t): ShellLensWithTool(tool: t)
         case .scout(let t): CityMapView(target: t.target)
@@ -363,6 +366,7 @@ struct ShellRoot: View {
         case .studio: show(.studio)
         case .hunt: show(.hunt)
         case .shield: show(.shield)
+        case .eye: show(.eye)
         case .lensTool(let t): show(.lensTool(t))
         }
     }

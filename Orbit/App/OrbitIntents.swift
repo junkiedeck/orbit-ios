@@ -17,6 +17,7 @@ enum OrbitRoute: Equatable {
     case studio                                    // ORBIT 3.0 phase 3: camera products
     case hunt                                      // ORBIT 3.0 phase 4: Hot Signals, Street Scanner, Enhance
     case shield                                    // ORBIT 3.0 #29 Shield: the phone guards the PC
+    case eye                                       // ORBIT 3.0 #25 Rose's Eye: a phone on a stand gives Rose sight
     /// One Lens tool, opened directly: orbit://spatial, orbit://measure, orbit://tool?name=docs
     case lensTool(LensTool)
 }
@@ -53,6 +54,7 @@ extension OrbitRoute: Identifiable {
         case .studio: return "studio"
         case .hunt: return "hunt"
         case .shield: return "shield"
+        case .eye: return "eye"
         case .lensTool(let t): return "tool:" + t.rawValue
         }
     }
@@ -118,6 +120,7 @@ final class OrbitRouter: ObservableObject {
         case "rave", "reviews", "sign", "signs", "listing", "listings": return .studio   // phase 5, inside Studio
         case "hunt", "hot", "signals", "scanner", "trucks", "enhance": return .hunt   // ORBIT 3.0 phase 4
         case "shield", "guard", "security", "approvals": return .shield          // ORBIT 3.0 #29
+        case "eye", "sight", "stand": return .eye                                 // ORBIT 3.0 #25
         case "find", "findanything", "where", "whereis": return .lensTool(.spatial)  // #4: Find lives in Spatial
         case "roomos", "room", "holotable", "hologram": return .lensTool(.spatial)   // #28, #11, #12: Place in Spatial
         case "tool":
