@@ -14,6 +14,7 @@ struct SpatialTool: View {
     @State private var hudOpen = true
     @State private var showSpaces = false
     @State private var showFind = false
+    @State private var showPlace = false
 
     var body: some View {
         ZStack {
@@ -67,11 +68,29 @@ struct SpatialTool: View {
                             .buttonStyle(.plain)
                             .accessibilityLabel("Stop finding \(t.name)")
                         }
+                        ChromeCircleButton(icon: "rectangle.3.group", label: "Place", size: 42, dot: !rig.placed.isEmpty) {
+                            showPlace = true
+                        }
+                        if let k = rig.placing {
+                            Button {
+                                Haptics.tap()
+                                rig.cancelPlacing()
+                            } label: {
+                                ChromeChip(text: "Placing \(k.title) · cancel", dot: .chromeIce)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Cancel placing \(k.title)")
+                        }
                     }
                 }
                 .padding(.horizontal, 12)
                 .padding(.top, 8)
                 Spacer(minLength: 0)
+                if rig.roseMood != .idle || rig.roseWords != nil {
+                    SpatialRoseCaption(mood: rig.roseMood, words: rig.roseWords) { rig.dismissRose() }
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 10)
+                }
                 legend
                 controls
             }
@@ -83,6 +102,9 @@ struct SpatialTool: View {
         }
         .sheet(isPresented: $showFind) {
             SpatialFindSheet(rig: rig)
+        }
+        .sheet(isPresented: $showPlace) {
+            SpatialPlaceSheet(rig: rig)
         }
         .preferredColorScheme(.dark)
         .onAppear { rig.resume() }

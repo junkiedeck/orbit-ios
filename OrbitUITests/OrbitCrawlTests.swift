@@ -185,6 +185,25 @@ final class OrbitCrawlTests: XCTestCase {
         app.terminate()
     }
 
+    /// ORBIT 3.0 #28 Room OS, #11 Holo Table, #12 Rose: Spatial's Place sheet lists the live panels and the holograms.
+    func test07RoomOS() {
+        pairIfNeeded(launch())
+        let app = launch(route: "roomos")
+        let place = app.buttons["Place"].firstMatch
+        if place.waitForExistence(timeout: 6) && place.isHittable {
+            place.tap()
+            sleep(2)
+            shot(app, "place-sheet")
+            XCTAssertTrue(app.buttons["place.table"].firstMatch.waitForExistence(timeout: 4), "No Holo Table row")
+            XCTAssertTrue(app.buttons["place.rose"].firstMatch.exists, "No Rose row")
+            print("CRAWL place")
+        } else {
+            XCTFail("No Place button in Spatial")
+        }
+        alive(app, after: "place")
+        app.terminate()
+    }
+
     /// The tab bar, then every hittable button on Home, one tap each from a fresh launch.
     func test04Buttons() {
         pairIfNeeded(launch())

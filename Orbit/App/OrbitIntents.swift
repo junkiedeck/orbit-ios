@@ -116,6 +116,7 @@ final class OrbitRouter: ObservableObject {
         case "rave", "reviews", "sign", "signs", "listing", "listings": return .studio   // phase 5, inside Studio
         case "hunt", "hot", "signals", "scanner", "trucks", "enhance": return .hunt   // ORBIT 3.0 phase 4
         case "find", "findanything", "where", "whereis": return .lensTool(.spatial)  // #4: Find lives in Spatial
+        case "roomos", "room", "holotable", "hologram": return .lensTool(.spatial)   // #28, #11, #12: Place in Spatial
         case "tool":
             return LensTool(rawValue: queryValue(url, "name").lowercased()).map { .lensTool($0) } ?? .vision
         default:

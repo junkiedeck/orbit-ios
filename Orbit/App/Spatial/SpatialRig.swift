@@ -180,6 +180,21 @@ final class SpatialRig: NSObject, ObservableObject {
     var lastFindStart: Double = 0
     let findNode = SCNNode()
 
+    // Room OS, Holo Table and Rose (ORBIT 3.0 #28, #11, #12): what's out in the room, and what's being placed
+    @Published private(set) var placing: PlaceKind? = nil
+    @Published private(set) var placed: [UUID: PlaceKind] = [:]
+    @Published private(set) var roseMood: RoseSpot.Mood = .idle
+    @Published private(set) var roseWords: String? = nil
+    lazy var room = RoomFeed()
+    lazy var rose = RoseSpot()
+    let listenerNode = SCNNode()
+    var placeNodes: [UUID: SCNNode] = [:]
+    var lastRoomFetch: CFTimeInterval = 0
+    var lastPlaceStep: Double = 0
+    var tableAngle: Float = 0
+    var tableSpin: Float = 0
+    var tableGrab: SpatialTableGrab? = nil
+
     // MARK: lifecycle
 
     func attach(_ v: ARSCNView) {
@@ -200,6 +215,9 @@ final class SpatialRig: NSObject, ObservableObject {
             findNode.isHidden = true
             scene.rootNode.addChildNode(findNode)
         }
+        if listenerNode.parent == nil { scene.rootNode.addChildNode(listenerNode) }
+        room.onChange = { [weak self] s in self?.roomChanged(s) }
+        rose.onChange = { [weak self] m, w in self?.roseChanged(m, w) }
         let tap = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
         let pan = UIPanGestureRecognizer(target: self, action: #selector(panned(_:)))
         pan.maximumNumberOfTouches = 1
@@ -219,6 +237,8 @@ final class SpatialRig: NSObject, ObservableObject {
     func pause() {
         ticker?.invalidate()
         ticker = nil
+        rose.halt()
+        tableGrab = nil
         if recording { toggleRecording() }
         if running { view?.session.pause() }
         running = false
@@ -305,6 +325,7 @@ final class SpatialRig: NSObject, ObservableObject {
         }
 
         findStep(frame)
+        placeStep(frame)
     }
 
     private func record(_ frame: ARFrame) -> SpatialFrameRecord {
@@ -413,6 +434,7 @@ final class SpatialRig: NSObject, ObservableObject {
                 pinchBegan(at: p, from: key, camera: camera)
             case .pinchMoved(let p):
                 dialMoved(key, roll: tracks[key]?.engine.roll ?? 0)
+                holoPinchMoved(p, from: key, camera: camera)
                 if let g = grab, g.source == .hand(key) {
                     let r = camera.ray(pixel: p)
                     moveGrab(to: raycast(origin: r.origin, direction: r.direction))
@@ -427,6 +449,7 @@ final class SpatialRig: NSObject, ObservableObject {
                 }
             case .pinchEnded(let p):
                 if dialEnded(key) { break }
+                if holoPinchEnded(key) { break }
                 if let g = grab, g.source == .hand(key) {
                     commitGrab()
                 } else if pendingPinch.removeValue(forKey: key) != nil {
@@ -435,6 +458,7 @@ final class SpatialRig: NSObject, ObservableObject {
             case .pinchCancelled:
                 pendingPinch[key] = nil
                 dialCancelled(key)
+                _ = holoPinchEnded(key)
                 if let g = grab, g.source == .hand(key) { cancelGrab() }
             case .poseChanged(let pose):
                 if pose == .openPalm, dial == nil { closeMenu() }
@@ -453,6 +477,7 @@ final class SpatialRig: NSObject, ObservableObject {
             beginGrab(pin, source: .hand(key))
             return
         }
+        if holoPinchBegan(p, from: key, camera: camera) { return }
         pendingPinch[key] = p
     }
 
@@ -462,6 +487,15 @@ final class SpatialRig: NSObject, ObservableObject {
             return
         }
         let r = camera.ray(pixel: p)
+        if let kind = placing {
+            if let hit = raycast(origin: r.origin, direction: r.direction) {
+                place(kind, at: hit)
+            } else {
+                say("No surface under your pinch yet. Sweep the phone slowly so ORBIT can map it.")
+                SoundFX.shared.play(.error, volume: 0.35)
+            }
+            return
+        }
         if let hit = raycast(origin: r.origin, direction: r.direction) {
             addPin(hit.transform, provenance: hit.provenance)
         } else {
@@ -622,6 +656,7 @@ final class SpatialRig: NSObject, ObservableObject {
         }
         let p: CGPoint = g.location(in: v)
         if menuTap(p) { return }
+        if placeTap(p) { return }
         if let hit = raycast(screen: p) {
             addPin(hit.transform, provenance: hit.provenance)
         } else {
@@ -633,6 +668,7 @@ final class SpatialRig: NSObject, ObservableObject {
     @objc func panned(_ g: UIPanGestureRecognizer) {
         guard let v = view else { return }
         let p: CGPoint = g.location(in: v)
+        if tablePan(g.state, at: p) { return }
         switch g.state {
         case .began:
             guard grab == nil, let pin = nearestPin(toScreen: p, radius: 56) else { return }
@@ -749,6 +785,7 @@ final class SpatialRig: NSObject, ObservableObject {
         refreshPinLabels(frame)
         refreshLockLabels(frame)
         refreshFindArrow(frame)
+        roomTick(now)
     }
 
     /// Each pin's label shows its distance from the phone (ARKit-tracked), refreshed when it changes by a cm.
@@ -881,6 +918,15 @@ extension SpatialRig: ARSCNViewDelegate {
             node.addChildNode(SpatialNodes.plane(plane, device: renderer.device))
         } else if let name = anchor.name, name.hasPrefix(SpatialNodes.pinPrefix) {
             node.addChildNode(SpatialNodes.pin(name: String(name.dropFirst(SpatialNodes.pinPrefix.count))))
+        } else if let kind = PlaceName.kind(anchor.name) {
+            // Room OS, the Holo Table and Rose need what's live (on the main thread) to build their visuals.
+            let id: UUID = anchor.identifier
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated {
+                    guard node.parent != nil else { return }        // taken away again before this ran
+                    self?.placeAdded(kind, id: id, node: node)
+                }
+            }
         }
     }
 
@@ -1186,6 +1232,7 @@ extension SpatialRig {
         world.removeAll()
         labelText.removeAll()
         pinCount = 0
+        clearPlaces()
         let cfg = ARWorldTrackingConfiguration()
         cfg.planeDetection = [.horizontal, .vertical]
         cfg.environmentTexturing = .none
@@ -1220,7 +1267,7 @@ extension SpatialRig {
         judge.update(Self.signal(frame.camera.trackingState), at: frame.timestamp)
         let recognized: Bool = judge.isRecognized
         for a in frame.anchors {
-            guard let n = a.name, n.hasPrefix(SpatialNodes.pinPrefix) else { continue }
+            guard let n = a.name, n.hasPrefix(SpatialNodes.pinPrefix) || n.hasPrefix(PlaceName.prefix) else { continue }
             view?.node(for: a)?.isHidden = !recognized
         }
         if recognized, !wasRecognized {
@@ -1239,6 +1286,7 @@ extension SpatialRig {
             SoundFX.shared.play(.success, volume: 0.6)
             UINotificationFeedbackGenerator().notificationOccurred(.success)
         } else if !recognized {
+            if wasRecognized { findAnchored = false }      // lost it again: positions don't hold until it's back
             relocText = judge.needsHint(at: frame.timestamp) ? "Not recognised yet" : "Looking…"
         }
     }
@@ -1366,6 +1414,340 @@ extension SpatialRig {
         let a: FindMath.Pointer? = FindMath.pointer(projected: SIMD3<Float>(p.x, p.y, p.z), viewSize: size, margin: 56,
                                                     metres: metres)
         if a != findArrow { findArrow = a }
+    }
+}
+
+// MARK: - Room OS, Holo Table and Rose (ORBIT 3.0 #28, #11, #12): live pieces of ORBIT on real surfaces. Each is an
+// ARAnchor named "orbit.place|<kind>", so a saved Space keeps it and it comes back once ORBIT recognises the room.
+// SpatialPlace.swift has the feed, the panel art, the nodes, Rose's voice and the sheet; Core/RoomPlace.swift the math.
+
+extension SpatialRig {
+    /// From the Place sheet: the next tap (or quick pinch) on a surface puts `kind` there.
+    func beginPlacing(_ kind: PlaceKind) {
+        guard Self.supported else {
+            say("Room OS needs ARKit world tracking, which this device doesn't support.")
+            return
+        }
+        guard !searchingForSpace else {
+            say("Wait until ORBIT recognises the space, then place things.")
+            return
+        }
+        placing = kind
+        switch kind {
+        case .table: say("Tap a table or the floor for the Holo Table.")
+        case .rose: say("Tap a table or the floor for Rose.")
+        case .pipeline, .calls, .money, .missions: say("Tap a wall or a table for \(kind.title).")
+        }
+    }
+
+    func cancelPlacing() {
+        placing = nil
+    }
+
+    /// Takes a placed thing out of the room (and out of the Space the next time it's saved).
+    func removePlace(_ id: UUID, quiet: Bool = false) {
+        let kind: PlaceKind? = placed[id]
+        if let a = anchor(id) { view?.session.remove(anchor: a) }
+        placeNodes[id]?.removeFromParentNode()
+        placeNodes[id] = nil
+        placed[id] = nil
+        if kind == .rose { rose.detach() }
+        if kind == .table {
+            tableGrab = nil
+            tableSpin = 0
+        }
+        if !quiet { SoundFX.shared.play(.click, volume: 0.5) }
+    }
+
+    /// Puts `kind` where a tap or pinch met a surface, turned to face you. One of each: placing it again moves it.
+    func place(_ kind: PlaceKind, at hit: (transform: simd_float4x4, provenance: Provenance)) {
+        guard let v = view, let frame = v.session.currentFrame else { return }
+        let m: simd_float4x4 = hit.transform
+        let normal = simd_float3(m.columns.1.x, m.columns.1.y, m.columns.1.z)   // a raycast hit's Y is the surface normal
+        guard let t = PlaceMath.transform(kind, hit: Self.translation(m), normal: normal,
+                                          camera: Self.translation(frame.camera.transform)) else {
+            say(kind == .rose ? "Rose stands on a table or the floor, not on a wall."
+                : "The Holo Table goes on a table or the floor, not on a wall.")
+            SoundFX.shared.play(.error, volume: 0.35)
+            return
+        }
+        for (id, k) in placed where k == kind { removePlace(id, quiet: true) }
+        let made = ARAnchor(name: PlaceName.make(kind), transform: t)
+        v.session.add(anchor: made)
+        placed[made.identifier] = kind
+        placing = nil
+        if kind != .rose, CACurrentMediaTime() - lastRoomFetch > 15 { lastRoomFetch = 0 }   // fetch now if stale
+        SoundFX.shared.play(.drop, volume: 0.6)
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        switch kind {
+        case .rose: say("Rose is here. Tap her to talk.")
+        case .table: say("The Holo Table is out. Drag or pinch it to spin it; tap a planet to see the lead.")
+        case .pipeline, .calls, .money, .missions: say("\(kind.title) is up. Save the space in Spaces to keep it here.")
+        }
+    }
+
+    /// A place anchor's node exists (placed now, or restored with a saved Space): build what it shows.
+    func placeAdded(_ kind: PlaceKind, id: UUID, node: SCNNode) {
+        guard placeNodes[id] == nil, let v = view else { return }
+        placed[id] = kind
+        let visual: SCNNode
+        switch kind {
+        case .table:
+            visual = RoomNodes.table()
+            if room.snap.at != nil { RoomNodes.fillTable(visual, room.snap) }
+        case .rose:
+            visual = RoomNodes.rose()
+            rose.attach(visual.childNode(withName: "orbit.rose.body", recursively: false) ?? visual, view: v)
+            RoomNodes.setRose(visual, mood: rose.mood)
+        case .pipeline, .calls, .money, .missions:
+            visual = RoomNodes.panel()
+            if let img = RoomPanelArt.image(kind, room.snap) { RoomNodes.setPanel(visual, image: img) }
+        }
+        node.addChildNode(visual)
+        placeNodes[id] = visual
+        if kind == .table { turnTable() }
+    }
+
+    /// ARKit starts again on a saved map: what was out goes (the Space's own come back with its anchors).
+    func clearPlaces() {
+        for n in placeNodes.values { n.removeFromParentNode() }
+        placeNodes.removeAll()
+        placed.removeAll()
+        placing = nil
+        tableGrab = nil
+        tableSpin = 0
+        rose.detach()
+    }
+
+    /// A tap while placing puts the thing down. Otherwise a tap on Rose talks to her, near a planet names the lead,
+    /// and on a panel or the table fetches fresh numbers. False: not ours (the tap drops a pin as before).
+    func placeTap(_ p: CGPoint) -> Bool {
+        guard let v = view else { return false }
+        if let kind = placing {
+            if let hit = raycast(screen: p) {
+                place(kind, at: hit)
+            } else {
+                say("No surface there yet. Sweep the phone slowly over it first.")
+                SoundFX.shared.play(.error, volume: 0.35)
+            }
+            return true
+        }
+        guard !placed.isEmpty, !searchingForSpace else { return false }
+        if let name = nearestPlanet(toScreen: p, radius: 34) {
+            let note: String = room.snap.notes[name] ?? ""
+            say(note.isEmpty ? name : name + ": " + note)
+            SoundFX.shared.play(.tick, volume: 0.5)
+            return true
+        }
+        let hits: [SCNHitTestResult] = v.hitTest(p, options: [.searchMode: SCNHitTestSearchMode.all.rawValue])
+        for h in hits {
+            guard let root = Self.placeRoot(h.node) else { continue }
+            if root.name == "orbit.place.rose" {
+                rose.tap()
+                return true
+            }
+            lastRoomFetch = 0
+            say("Getting fresh numbers from Rose's PC…")
+            SoundFX.shared.play(.tick, volume: 0.5)
+            return true
+        }
+        return false
+    }
+
+    /// The visual a SceneKit node belongs to (a panel, the table or Rose), if any.
+    static func placeRoot(_ node: SCNNode) -> SCNNode? {
+        var n: SCNNode? = node
+        while let c = n {
+            if let name = c.name, name.hasPrefix("orbit.place.") { return c }
+            n = c.parent
+        }
+        return nil
+    }
+
+    /// The lead whose planet is nearest a screen point (within `radius` points), when the Holo Table is out.
+    func nearestPlanet(toScreen p: CGPoint, radius: CGFloat) -> String? {
+        guard let v = view, let id = placed.first(where: { $0.value == .table })?.key,
+              let visual = placeNodes[id] else { return nil }
+        let prefix = "orbit.planet|"
+        var best: (name: String, d: CGFloat)? = nil
+        visual.enumerateChildNodes { n, _ in
+            guard let name = n.name, name.hasPrefix(prefix) else { return }
+            let w: simd_float3 = n.presentation.simdWorldPosition
+            let s: SCNVector3 = v.projectPoint(SCNVector3(w.x, w.y, w.z))
+            guard s.z > 0, s.z < 1 else { return }
+            let d: CGFloat = hypot(CGFloat(s.x) - p.x, CGFloat(s.y) - p.y)
+            if d <= radius, best == nil || d < best!.d { best = (String(name.dropFirst(prefix.count)), d) }
+        }
+        return best?.name
+    }
+
+    /// With the HUD (4 times a second): fetch what the panels and the table show, once a minute while any is out.
+    func roomTick(_ now: CFTimeInterval) {
+        guard placed.values.contains(where: { $0 != .rose }), now - lastRoomFetch >= 60 else { return }
+        lastRoomFetch = now
+        room.refresh()
+    }
+
+    /// New numbers from Rose's PC: redraw the panels and refill the table.
+    func roomChanged(_ s: RoomSnapshot) {
+        for (id, kind) in placed {
+            guard let visual = placeNodes[id] else { continue }
+            switch kind {
+            case .table: RoomNodes.fillTable(visual, s)
+            case .rose: break
+            case .pipeline, .calls, .money, .missions:
+                if let img = RoomPanelArt.image(kind, s) { RoomNodes.setPanel(visual, image: img) }
+            }
+        }
+    }
+
+    func roseChanged(_ m: RoseSpot.Mood, _ w: String?) {
+        if m != roseMood {
+            roseMood = m
+            if let id = placed.first(where: { $0.value == .rose })?.key, let visual = placeNodes[id] {
+                RoomNodes.setRose(visual, mood: m)
+            }
+        }
+        if w != roseWords { roseWords = w }
+    }
+
+    func dismissRose() {
+        rose.dismiss()
+    }
+
+    /// Per frame: the table coasting after a flick, Rose's ears, and where her voice is heard from.
+    func placeStep(_ frame: ARFrame) {
+        let ts: Double = frame.timestamp
+        let dt = Float(min(0.1, max(0, ts - lastPlaceStep)))
+        lastPlaceStep = ts
+        if tableGrab == nil, tableSpin != 0, dt > 0 {
+            tableAngle += tableSpin * dt
+            tableSpin = TableLayout.coast(tableSpin, dt: dt)
+            turnTable()
+        }
+        guard rose.present else { return }
+        rose.poll()
+        updateListener(frame)
+    }
+
+    /// Rose's voice is heard from the phone; with AirPods head tracking, from your head, turned as it turns.
+    func updateListener(_ frame: ARFrame) {
+        guard let v = view else { return }
+        guard rose.mood == .speaking, let h = rose.headHeading else {
+            if let pov = v.pointOfView, v.audioListener !== pov { v.audioListener = pov }
+            return
+        }
+        if rose.headRef == nil, let y = ListenerMath.yaw(frame.camera.transform) { rose.headRef = (h, y) }
+        guard let ref = rose.headRef else { return }
+        let yaw: Float = ListenerMath.headYaw(cameraYawAtStart: ref.yaw, headingAtStart: ref.heading, heading: h)
+        listenerNode.simdPosition = Self.translation(frame.camera.transform)
+        listenerNode.simdOrientation = simd_quatf(angle: yaw, axis: SIMD3<Float>(0, 1, 0))
+        if v.audioListener !== listenerNode { v.audioListener = listenerNode }
+    }
+
+    // MARK: spinning the Holo Table (a finger, or a pinching hand, drags it round; a flick keeps it turning)
+
+    /// The table's anchor transform and its turning part, when it's out and the room is recognised.
+    func tableParts() -> (frame: simd_float4x4, spin: SCNNode)? {
+        guard !searchingForSpace, let id = placed.first(where: { $0.value == .table })?.key, let a = anchor(id),
+              let spin = placeNodes[id]?.childNode(withName: "orbit.table.spin", recursively: false) else { return nil }
+        return (a.transform, spin)
+    }
+
+    func turnTable() {
+        guard let id = placed.first(where: { $0.value == .table })?.key,
+              let spin = placeNodes[id]?.childNode(withName: "orbit.table.spin", recursively: false) else { return }
+        spin.simdOrientation = simd_quatf(angle: tableAngle, axis: SIMD3<Float>(0, 1, 0))
+    }
+
+    /// Where a ray meets the table's planet level, as an angle round its centre; nil off the table.
+    func angleOnTable(origin: simd_float3, direction: simd_float3, frame m: simd_float4x4) -> Float? {
+        let inv: simd_float4x4 = m.inverse
+        let o4: SIMD4<Float> = inv * SIMD4<Float>(origin, 1)
+        let d4: SIMD4<Float> = inv * SIMD4<Float>(direction, 0)
+        guard let hit = TableLayout.hitLevel(origin: SIMD3<Float>(o4.x, o4.y, o4.z),
+                                             direction: SIMD3<Float>(d4.x, d4.y, d4.z), y: TableLayout.planetHeight),
+              simd_length(SIMD2<Float>(hit.x, hit.z)) <= TableLayout.rimRadius + 0.06 else { return nil }
+        return TableLayout.angle(hit)
+    }
+
+    func tableGrabBegin(_ source: SpatialTableGrab.Source, origin: simd_float3, direction: simd_float3) -> Bool {
+        guard tableGrab == nil, placing == nil, let t = tableParts(),
+              let a = angleOnTable(origin: origin, direction: direction, frame: t.frame) else { return false }
+        tableGrab = SpatialTableGrab(source: source, lastAngle: a, lastT: CACurrentMediaTime(), velocity: 0)
+        tableSpin = 0
+        SoundFX.shared.play(.grab, volume: 0.45)
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        return true
+    }
+
+    func tableGrabMove(origin: simd_float3, direction: simd_float3) {
+        guard var g = tableGrab, let t = tableParts(),
+              let a = angleOnTable(origin: origin, direction: direction, frame: t.frame) else { return }
+        let now: CFTimeInterval = CACurrentMediaTime()
+        let d: Float = TableLayout.turn(from: g.lastAngle, to: a)
+        tableAngle += d
+        let dt = Float(now - g.lastT)
+        if dt > 0.001 { g.velocity = 0.5 * g.velocity + 0.5 * d / dt }
+        g.lastAngle = a
+        g.lastT = now
+        tableGrab = g
+        t.spin.simdOrientation = simd_quatf(angle: tableAngle, axis: SIMD3<Float>(0, 1, 0))
+    }
+
+    func tableGrabEnd() {
+        guard let g = tableGrab else { return }
+        tableGrab = nil
+        let fresh: Bool = CACurrentMediaTime() - g.lastT < 0.12          // still moving when let go: a flick
+        tableSpin = fresh && abs(g.velocity) > 0.4 ? max(-6, min(6, g.velocity)) : 0
+        SoundFX.shared.play(.drop, volume: 0.35)
+    }
+
+    /// Touch: drag across the Holo Table to spin it (a pin under the finger still wins). True: handled here.
+    func tablePan(_ state: UIGestureRecognizer.State, at p: CGPoint) -> Bool {
+        switch state {
+        case .began:
+            guard grab == nil, nearestPin(toScreen: p, radius: 56) == nil, let r = screenRay(p) else { return false }
+            return tableGrabBegin(.touch, origin: r.origin, direction: r.direction)
+        case .changed:
+            guard let g = tableGrab, g.source == .touch else { return false }
+            if let r = screenRay(p) { tableGrabMove(origin: r.origin, direction: r.direction) }
+            return true
+        case .ended, .cancelled, .failed:
+            guard let g = tableGrab, g.source == .touch else { return false }
+            tableGrabEnd()
+            return true
+        default:
+            return false
+        }
+    }
+
+    func screenRay(_ p: CGPoint) -> (origin: simd_float3, direction: simd_float3)? {
+        guard let v = view else { return nil }
+        let a: SCNVector3 = v.unprojectPoint(SCNVector3(Float(p.x), Float(p.y), 0))
+        let b: SCNVector3 = v.unprojectPoint(SCNVector3(Float(p.x), Float(p.y), 1))
+        let o = simd_float3(a.x, a.y, a.z)
+        let dir: simd_float3 = simd_float3(b.x, b.y, b.z) - o
+        guard simd_length(dir) > 1e-6 else { return nil }
+        return (o, simd_normalize(dir))
+    }
+
+    /// A pinch on the Holo Table grabs it to spin (a pin near the pinch still wins: the caller checks pins first).
+    func holoPinchBegan(_ p: SIMD2<Float>, from key: Handedness, camera: PinholeCamera) -> Bool {
+        let r = camera.ray(pixel: p)
+        return tableGrabBegin(.hand(key), origin: r.origin, direction: r.direction)
+    }
+
+    func holoPinchMoved(_ p: SIMD2<Float>, from key: Handedness, camera: PinholeCamera) {
+        guard let g = tableGrab, g.source == .hand(key) else { return }
+        let r = camera.ray(pixel: p)
+        tableGrabMove(origin: r.origin, direction: r.direction)
+    }
+
+    func holoPinchEnded(_ key: Handedness) -> Bool {
+        guard let g = tableGrab, g.source == .hand(key) else { return false }
+        tableGrabEnd()
+        return true
     }
 }
 
