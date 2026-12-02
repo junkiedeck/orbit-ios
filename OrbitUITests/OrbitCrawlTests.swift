@@ -10,7 +10,7 @@ import XCTest
 final class OrbitCrawlTests: XCTestCase {
     static let routes = ["here", "powerhour", "walkin", "money", "crew", "brainlab", "pipeline", "rose", "timelapse",
                          "vision", "core", "palette", "capture", "missions", "copilot", "briefing", "radio",
-                         "live", "deck", "whisper", "wingman", "talk", "halo", "spar", "studio", "hunt", "shield", "eye"]
+                         "live", "deck", "whisper", "wingman", "talk", "halo", "spar", "studio", "hunt", "shield", "eye", "bio"]
     static let tools = ["spatial", "measure", "objects", "text", "lookup", "lift", "docs", "brand", "filters",
                         "body", "air", "translate", "insight", "count"]
 
@@ -248,6 +248,19 @@ final class OrbitCrawlTests: XCTestCase {
         shot(app, "eye")
         print("CRAWL eye")
         alive(app, after: "eye")
+        app.terminate()
+    }
+
+    /// ORBIT 3.0 #17 Bio Mode: the screen opens with its pulse card (the camera only starts on a tap).
+    func test11Bio() {
+        pairIfNeeded(launch())
+        let app = launch(route: "bio")
+        let status = app.staticTexts["bio.status"].firstMatch
+        XCTAssertTrue(status.waitForExistence(timeout: 8), "No Bio status line")
+        sleep(1)
+        shot(app, "bio")
+        print("CRAWL bio")
+        alive(app, after: "bio")
         app.terminate()
     }
 

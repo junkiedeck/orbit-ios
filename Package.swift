@@ -20,5 +20,8 @@ let package = Package(
         // ORBIT 3.0 phase 4 (Hunt): CCB numbers, banners, plate filter, send throttle, burst text vote
         .target(name: "HuntCore", path: "Orbit/App/Hunt/Core"),
         .testTarget(name: "HuntCoreTests", dependencies: ["HuntCore"], path: "OrbitTests/HuntCore"),
+        // ORBIT 3.0 #17 Bio Mode: the camera pulse (CHROM), stress against your own calm, the breathing reset
+        .target(name: "BioCore", path: "Orbit/App/Bio/Core"),
+        .testTarget(name: "BioCoreTests", dependencies: ["BioCore"], path: "OrbitTests/BioCore"),
     ]
 )
