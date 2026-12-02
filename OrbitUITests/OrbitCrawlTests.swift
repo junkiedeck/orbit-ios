@@ -109,12 +109,16 @@ final class OrbitCrawlTests: XCTestCase {
     /// A button by its identifier, scrolling down to it (Studio's grid is lazy: tiles below the fold aren't there yet).
     private func scrolled(_ app: XCUIApplication, to id: String) -> XCUIElement? {
         let e = app.buttons[id]
+        // Fully on screen, clear of the status bar and home indicator: a sliver at the bottom edge counts as
+        // hittable, but a tap at its centre lands off screen.
+        let screen: CGRect = app.windows.firstMatch.frame.insetBy(dx: 0, dy: 44)
+        func ready() -> Bool { e.exists && e.isHittable && screen.contains(e.frame) }
         for _ in 0..<6 {
-            if e.exists && e.isHittable { return e }
+            if ready() { return e }
             app.swipeUp()
             sleep(1)
         }
-        return e.exists && e.isHittable ? e : nil
+        return ready() ? e : nil
     }
 
     /// ORBIT 3.0 phase 5 in Studio: Sign Mockup, Listing Kit and 3D Capture through their details to the camera
