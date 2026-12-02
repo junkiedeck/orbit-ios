@@ -5,7 +5,7 @@ import XCTest
 
 // ORBIT 3.0 phase 5 (Holo): 3D Capture's frame picking, projection and files, the Listing Kit's room names.
 
-private func pose(x: Float = 0, y: Float = 0, z: Float = 0, yaw: Float = 0) -> simd_float4x4 {
+private func camPose(x: Float = 0, y: Float = 0, z: Float = 0, yaw: Float = 0) -> simd_float4x4 {
     var m = simd_float4x4(simd_quatf(angle: yaw * .pi / 180, axis: SIMD3<Float>(0, 1, 0)))
     m.columns.3 = SIMD4<Float>(x, y, z, 1)
     return m
@@ -18,35 +18,35 @@ private func matches(_ pattern: String, _ s: String) -> Bool {
 
 final class HoloMathTests: XCTestCase {
     func testKeepsAFrameEveryTenCentimetresOrTenDegrees() {
-        XCTAssertTrue(HoloMath.keep(last: nil, now: pose()))
-        XCTAssertFalse(HoloMath.keep(last: pose(), now: pose(x: 0.05)))
-        XCTAssertTrue(HoloMath.keep(last: pose(), now: pose(x: 0.11)))
-        XCTAssertTrue(HoloMath.keep(last: pose(), now: pose(y: -0.08, z: 0.08)))      // 11 cm on a slant
-        XCTAssertFalse(HoloMath.keep(last: pose(), now: pose(yaw: 5)))
-        XCTAssertTrue(HoloMath.keep(last: pose(), now: pose(yaw: 12)))
-        var broken = pose()
+        XCTAssertTrue(HoloMath.keep(last: nil, now: camPose()))
+        XCTAssertFalse(HoloMath.keep(last: camPose(), now: camPose(x: 0.05)))
+        XCTAssertTrue(HoloMath.keep(last: camPose(), now: camPose(x: 0.11)))
+        XCTAssertTrue(HoloMath.keep(last: camPose(), now: camPose(y: -0.08, z: 0.08)))      // 11 cm on a slant
+        XCTAssertFalse(HoloMath.keep(last: camPose(), now: camPose(yaw: 5)))
+        XCTAssertTrue(HoloMath.keep(last: camPose(), now: camPose(yaw: 12)))
+        var broken = camPose()
         broken.columns.3.x = .nan
-        XCTAssertFalse(HoloMath.keep(last: pose(), now: broken))
+        XCTAssertFalse(HoloMath.keep(last: camPose(), now: broken))
         XCTAssertFalse(HoloMath.keep(last: nil, now: broken))
     }
 
     func testTurnIsInDegreesTheShortWay() {
-        XCTAssertEqual(HoloMath.turn(pose(), pose(yaw: 30)), 30, accuracy: 0.05)
-        XCTAssertEqual(HoloMath.turn(pose(yaw: 170), pose(yaw: -170)), 20, accuracy: 0.05)
-        XCTAssertEqual(HoloMath.turn(pose(x: 3), pose(x: -2)), 0, accuracy: 0.05)    // moving isn't turning
+        XCTAssertEqual(HoloMath.turn(camPose(), camPose(yaw: 30)), 30, accuracy: 0.05)
+        XCTAssertEqual(HoloMath.turn(camPose(yaw: 170), camPose(yaw: -170)), 20, accuracy: 0.05)
+        XCTAssertEqual(HoloMath.turn(camPose(x: 3), camPose(x: -2)), 0, accuracy: 0.05)    // moving isn't turning
     }
 
     func testTooFastToBeSharp() {
-        XCTAssertFalse(HoloMath.tooFast(pose(), pose(x: 0.01), dt: 1.0 / 30))       // 0.3 m/s
-        XCTAssertTrue(HoloMath.tooFast(pose(), pose(x: 0.03), dt: 1.0 / 30))        // 0.9 m/s
-        XCTAssertTrue(HoloMath.tooFast(pose(), pose(yaw: 3), dt: 1.0 / 30))         // 90 degrees a second
-        XCTAssertFalse(HoloMath.tooFast(pose(), pose(yaw: 1), dt: 1.0 / 30))        // 30 degrees a second
-        XCTAssertFalse(HoloMath.tooFast(pose(), pose(x: 1), dt: 0))                 // no time between: no verdict
+        XCTAssertFalse(HoloMath.tooFast(camPose(), camPose(x: 0.01), dt: 1.0 / 30))       // 0.3 m/s
+        XCTAssertTrue(HoloMath.tooFast(camPose(), camPose(x: 0.03), dt: 1.0 / 30))        // 0.9 m/s
+        XCTAssertTrue(HoloMath.tooFast(camPose(), camPose(yaw: 3), dt: 1.0 / 30))         // 90 degrees a second
+        XCTAssertFalse(HoloMath.tooFast(camPose(), camPose(yaw: 1), dt: 1.0 / 30))        // 30 degrees a second
+        XCTAssertFalse(HoloMath.tooFast(camPose(), camPose(x: 1), dt: 0))                 // no time between: no verdict
     }
 
     func testHeadingSweepsEverySliceInOneCircle() {
-        XCTAssertNotEqual(HoloMath.heading(pose()), HoloMath.heading(pose(yaw: 180)))
-        let seen = Set((0..<36).compactMap { HoloMath.heading(pose(yaw: Float($0) * 10)) })
+        XCTAssertNotEqual(HoloMath.heading(camPose()), HoloMath.heading(camPose(yaw: 180)))
+        let seen = Set((0..<36).compactMap { HoloMath.heading(camPose(yaw: Float($0) * 10)) })
         XCTAssertEqual(seen, Set(0..<HoloMath.slices))
         let down = simd_float4x4(simd_quatf(angle: -.pi / 2, axis: SIMD3<Float>(1, 0, 0)))
         XCTAssertNil(HoloMath.heading(down))                                         // looking at the floor
@@ -62,11 +62,11 @@ final class HoloMathTests: XCTestCase {
         XCTAssertEqual(p?.y ?? 0, 595, accuracy: 0.01)                               // up is -v: rows count down
         XCTAssertNil(at(SIMD3(0, 0, 2), id))                                         // behind the camera
         XCTAssertNil(at(SIMD3(5, 0, -2), id))                                        // off the side
-        let moved = pose(x: 1, y: 2, z: 3)
+        let moved = camPose(x: 1, y: 2, z: 3)
         let q = at(SIMD3(1.5, 2.25, 1), moved)                                       // the same point, relative
         XCTAssertEqual(q?.x ?? 0, 1210, accuracy: 0.01)
         XCTAssertEqual(q?.y ?? 0, 595, accuracy: 0.01)
-        let turned = pose(yaw: 90)                                                   // now looking down -X
+        let turned = camPose(yaw: 90)                                                   // now looking down -X
         let c = at(SIMD3(-2, 0, 0), turned)
         XCTAssertEqual(c?.x ?? 0, 960, accuracy: 0.01)
         XCTAssertEqual(c?.y ?? 0, 720, accuracy: 0.01)
@@ -93,8 +93,8 @@ final class HoloFilesTests: XCTestCase {
 
     func testTransformsAreNerfstudioRowsWithOneAveragedLens() throws {
         let frames = [
-            HoloFiles.Frame(file: "images/frame_0001.jpg", pose: pose(x: 1, y: 2, z: 3), fx: 1000, fy: 1002, cx: 640, cy: 480),
-            HoloFiles.Frame(file: "images/frame_0002.jpg", pose: pose(yaw: 90), fx: 1002, fy: 1004, cx: 642, cy: 482),
+            HoloFiles.Frame(file: "images/frame_0001.jpg", pose: camPose(x: 1, y: 2, z: 3), fx: 1000, fy: 1002, cx: 640, cy: 480),
+            HoloFiles.Frame(file: "images/frame_0002.jpg", pose: camPose(yaw: 90), fx: 1002, fy: 1004, cx: 642, cy: 482),
         ]
         let o = try XCTUnwrap(try JSONSerialization.jsonObject(with: HoloFiles.transforms(frames, width: 1280, height: 960))
                               as? [String: Any])
@@ -114,10 +114,10 @@ final class HoloFilesTests: XCTestCase {
     }
 
     func testBrokenPosesAreLeftOutNotWritten() throws {
-        var broken = pose()
+        var broken = camPose()
         broken.columns.0.x = .infinity
         let frames = [HoloFiles.Frame(file: "images/frame_0001.jpg", pose: broken, fx: 1000, fy: 1000, cx: 640, cy: 480),
-                      HoloFiles.Frame(file: "images/frame_0002.jpg", pose: pose(), fx: 1000, fy: 1000, cx: 640, cy: 480)]
+                      HoloFiles.Frame(file: "images/frame_0002.jpg", pose: camPose(), fx: 1000, fy: 1000, cx: 640, cy: 480)]
         let o = try XCTUnwrap(try JSONSerialization.jsonObject(with: HoloFiles.transforms(frames, width: 1280, height: 960))
                               as? [String: Any])
         XCTAssertEqual((o["frames"] as? [[String: Any]])?.count, 1)

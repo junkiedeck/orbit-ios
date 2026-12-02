@@ -332,10 +332,11 @@ final class HoloCaptureRecorder: NSObject, ObservableObject, ARSessionDelegate {
                     why = "Packing it up didn't work (\(error.localizedDescription)). Try again."
                 }
             }
+            let out = made, reason = why
             DispatchQueue.main.async {
                 self.packing = false
-                if made == nil { self.problem = why }
-                done(made)
+                if out == nil { self.problem = reason }
+                done(out)
             }
         }
     }
@@ -357,8 +358,8 @@ final class HoloCaptureRecorder: NSObject, ObservableObject, ARSessionDelegate {
         }
         if let e = coordError { throw e }
         if let e = copyError { throw e }
-        guard let made else { throw CocoaError(.fileWriteUnknown) }
-        return made
+        guard let out = made else { throw CocoaError(.fileWriteUnknown) }
+        return out
     }
 }
 
